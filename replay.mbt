@@ -113,19 +113,38 @@ fn label_value(
 }
 
 ///|
+fn source_value(
+  name : String,
+  labels : Array[@om.Label],
+  source : SourceLabels,
+) -> String {
+  let value = StringBuilder()
+  for index, key in source.names {
+    if index != 0 {
+      value.write_string(source.separator)
+    }
+    value.write_string(label_value(name, labels, key))
+  }
+  value.to_string()
+}
+
+///|
 fn apply(series : Series, rules : Array[Rule]) -> String? {
   let mut labels = series.labels
   for rule in rules {
     match rule {
-      Keep(key, value) =>
-        if label_value(series.name, labels, key) != value {
+      Keep(source, matcher) =>
+        if matcher.execute(source_value(series.name, labels, source)) is None {
           return None
         }
-      Drop(key, value) =>
-        if label_value(series.name, labels, key) == value {
+      Drop(source, matcher) =>
+        if matcher.execute(source_value(series.name, labels, source)) is Some(_) {
           return None
         }
-      LabelDrop(key) => labels = labels.filter(label => label.name != key)
+      LabelDrop(matcher) =>
+        labels = labels.filter(label => matcher.execute(label.name) is None)
+      LabelKeep(matcher) =>
+        labels = labels.filter(label => matcher.execute(label.name) is Some(_))
     }
   }
   Some(series_key(series.name, labels))

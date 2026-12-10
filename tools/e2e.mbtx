@@ -79,6 +79,10 @@ async fn main {
   guard required is { "missing_required": [String("demo_queue_depth")], .. } else {
     fail("required example should report the missing gauge")
   }
+  let filtered = check_demo(target, "examples/regex-filter.json", capture, 0, "pass")
+  guard filtered is { "candidate_series": Number(1, ..), "candidate_dropped": Number(2, ..), .. } else {
+    fail("regex demo should keep only the successful requests")
+  }
   check_targets(target)
   println("MoonMetricGate end-to-end passed on " + target)
 }

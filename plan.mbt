@@ -5,9 +5,16 @@ pub suberror GateError {
 
 ///|
 priv enum Rule {
-  Keep(String, String)
-  Drop(String, String)
-  LabelDrop(String)
+  Keep(SourceLabels, @string.Regex)
+  Drop(SourceLabels, @string.Regex)
+  LabelDrop(@string.Regex)
+  LabelKeep(@string.Regex)
+}
+
+///|
+priv struct SourceLabels {
+  names : Array[String]
+  separator : String
 }
 
 ///|
@@ -61,31 +68,68 @@ fn valid_name(name : String, metric~ : Bool) -> Bool {
 }
 
 ///|
-fn literal(regex : String) -> Bool {
-  if regex.length() > 1024 {
-    return false
+fn read_sources(
+  fields : Map[String, Json],
+  path : String,
+) -> SourceLabels raise GateError {
+  let names = []
+  match fields.get("source_labels") {
+    None => ()
+    Some(Array(values)) if values.length() <= 16 =>
+      for index, item in values {
+        guard item is String(name) &&
+          valid_name(name, metric=false) &&
+          (name == "__name__" || !name.has_prefix("__")) else {
+          raise InvalidInput(
+            path + ".source_labels[\{index}]",
+            "expected an ordinary label or __name__",
+          )
+        }
+        names.push(name)
+      }
+    _ =>
+      reject(
+        path + ".source_labels",
+        "expected an array of at most 16 source labels",
+      )
   }
-  for char in regex {
-    if char < ' ' ||
-      char
-      is ('.'
-      | '^'
-      | '$'
-      | '*'
-      | '+'
-      | '?'
-      | '('
-      | ')'
-      | '['
-      | ']'
-      | '{'
-      | '}'
-      | '|'
-      | '\\') {
-      return false
-    }
+  let separator = match fields.get("separator") {
+    None => ";"
+    Some(String(value)) if value.length() <= 64 => value
+    _ =>
+      raise InvalidInput(
+        path + ".separator",
+        "expected a string of at most 64 UTF-16 code units",
+      )
   }
-  true
+  { names, separator, }
+}
+
+///|
+fn read_matcher(
+  fields : Map[String, Json],
+  path : String,
+) -> @string.Regex raise GateError {
+  let location = path + ".regex"
+  match fields.get("regex") {
+    None => compile_matcher("(.*)", location)
+    Some(String(regex)) => compile_matcher(regex, location)
+    _ => raise InvalidInput(location, "expected a regex string")
+  }
+}
+
+///|
+fn require_metric_name(
+  matcher : @string.Regex,
+  keep : Bool,
+  path : String,
+) -> Unit raise GateError {
+  if (matcher.execute("__name__") is Some(_)) != keep {
+    reject(
+      path + ".regex",
+      "label filtering must preserve the metric name (__name__)",
+    )
+  }
 }
 
 ///|
@@ -93,40 +137,36 @@ fn read_rule(value : Json, path : String) -> Rule raise GateError {
   guard value is Object(fields) else {
     raise InvalidInput(path, "expected a rule object")
   }
-  guard fields.get("regex") is Some(String(regex)) && literal(regex) else {
-    raise InvalidInput(
-      path + ".regex",
-      "supply an exact literal without regex metacharacters",
-    )
-  }
   match fields.get("action") {
-    Some(String("labeldrop")) => {
+    Some(String("labeldrop")) | Some(String("labelkeep")) => {
       only_fields(fields, ["action", "regex"], path)
-      if !valid_name(regex, metric=false) || regex.has_prefix("__") {
-        raise InvalidInput(path + ".regex", "supply one ordinary label name")
+      let keep = fields.get("action") is Some(String("labelkeep"))
+      let matcher = read_matcher(fields, path)
+      require_metric_name(matcher, keep, path)
+      if keep {
+        LabelKeep(matcher)
+      } else {
+        LabelDrop(matcher)
       }
-      LabelDrop(regex)
     }
     Some(String("keep")) | Some(String("drop")) => {
-      only_fields(fields, ["action", "regex", "source_labels"], path)
-      guard fields.get("source_labels") is Some(Array([String(label)])) &&
-        valid_name(label, metric=false) &&
-        (label == "__name__" || !label.has_prefix("__")) else {
-        raise InvalidInput(
-          path + ".source_labels",
-          "supply exactly one ordinary label or __name__",
-        )
-      }
+      only_fields(
+        fields,
+        ["action", "regex", "source_labels", "separator"],
+        path,
+      )
+      let source = read_sources(fields, path)
+      let matcher = read_matcher(fields, path)
       if fields.get("action") is Some(String("keep")) {
-        Keep(label, regex)
+        Keep(source, matcher)
       } else {
-        Drop(label, regex)
+        Drop(source, matcher)
       }
     }
     _ =>
       raise InvalidInput(
         path + ".action",
-        "supported actions are keep, drop and labeldrop",
+        "supported actions are keep, drop, labeldrop and labelkeep",
       )
   }
 }

@@ -40,7 +40,7 @@ Call `evaluate_targets(plan, captures)` with pairs of target ID and capture text
 ## Input and interpretation
 
 - Supply one complete, nonempty OpenMetrics 1.0 scrape with `# EOF`, before metric relabeling. Include job and instance labels in that input if the deployment rules depend on them. The replay accepts ordinary ASCII label names and rejects explicit sample timestamps and exemplars.
-- Plan version 1 accepts ordered `keep` and `drop` with one `source_labels` entry and a literal-valued `regex`. `labeldrop` accepts exactly one ordinary label name. A missing source label reads as the empty string. Other actions, regex metacharacters, JSON keys and duplicate keys produce diagnostics.
+- Plan version 1 accepts ordered `keep`, `drop`, `labeldrop` and `labelkeep`. Series filters concatenate up to 16 `source_labels` in order with `separator` (default `;`). Missing labels contribute empty values. Label filters match each name separately and must preserve `__name__`. The default regex is `(.*)`.
 - Series identity uses the sample name and all nonempty labels, regardless of label order. Reports contain label values as collision and change evidence. Use synthetic or approved captures when sharing reports.
 - The budget counts unique series in this capture. A collision remains a blocking finding even if it reduces that count. Reports retain the added and removed identities and both versions' collision evidence. Scrape scheduling, target discovery, target label merging, Prometheus-generated series and live TSDB behavior are outside this model.
 - Limits are 2,097,152 UTF-16 code units and 20,000 series per capture, 131,072 code units per plan, 64 rules per version and 256 required names.
@@ -49,8 +49,12 @@ Call `evaluate_targets(plan, captures)` with pairs of target ID and capture text
 
 ExporterContract checks declared exporter contracts and observed descriptors, including required labels and classic buckets. MoonMetricGate takes a common capture and applies two ordered relabeling pipelines to track the ingestion-side effects of configuration changes.
 
-The current implementation covers single-target and multi-target replay with literal rules, deterministic evidence and a CI process exit code. The next step is broader Prometheus rule syntax.
+## Regex filters
+
+Run `moon run cmd/check -- examples/regex-filter.json capture.om` after generating the demo capture. The rule keeps requests with a 2xx status, reducing the three input series to one.
+
+Patterns match the entire input, including alternations. Wildcards match newlines. The supported subset includes groups, non-capturing groups, classes, anchors, alternation, and `*`, `+` and `?` repetition. `\d`, `\w`, `\s` and their complements expand to Prometheus-compatible ASCII ranges outside bracket expressions. Unsupported escapes and group modifiers, counted repetitions and invalid patterns produce a diagnostic at the rule's `regex` field.
 
 ## Sources and license
 
-Released under Apache-2.0. OpenMetrics parsing, validation and exposition use [moonopenmetrics 0.1.1](https://mooncakes.io/docs/JYPeng487/moonopenmetrics) (Apache-2.0). File I/O uses [moonbitlang/async 0.22.5](https://github.com/moonbitlang/async) (Apache-2.0). The demo workload and tests are authored in this repository. Rule semantics follow the [Prometheus reference](https://prometheus.io/docs/prometheus/latest/configuration/configuration/#relabel_config). The scope comparison uses [ExporterContract](https://github.com/cn-nnzy/ExporterContract).
+Released under Apache-2.0. OpenMetrics parsing, validation and exposition use [moonopenmetrics 0.1.1](https://mooncakes.io/docs/JYPeng487/moonopenmetrics) (Apache-2.0). File I/O uses [moonbitlang/async 0.22.5](https://github.com/moonbitlang/async) (Apache-2.0). Regex matching uses [MoonBit core string](https://mooncakes.io/docs/moonbitlang/core/string) (Apache-2.0). The demo workload and tests are authored in this repository. Rule semantics follow the [Prometheus reference](https://prometheus.io/docs/prometheus/latest/configuration/configuration/#relabel_config). The scope comparison uses [ExporterContract](https://github.com/cn-nnzy/ExporterContract).

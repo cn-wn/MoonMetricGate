@@ -136,7 +136,7 @@ test "candidate recalculates from the unmodified capture" {
 test "invalid plans and captures fail explicitly and a later replay still works" {
   let bad = Ok(
     plan(
-      "[{\"action\":\"drop\",\"source_labels\":[\"__name__\"],\"regex\":\"test.*\"}]",
+      "[{\"action\":\"drop\",\"source_labels\":[\"__name__\"],\"regex\":\"(?=test).*\"}]",
       "[]", 2,
     ),
   ) catch {

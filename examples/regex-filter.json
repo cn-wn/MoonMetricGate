@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "baseline": [],
+  "candidate": [{
+    "action": "keep",
+    "source_labels": ["__name__", "status"],
+    "regex": "demo_http_requests_total;2\\d\\d"
+  }],
+  "required_metrics": ["demo_http_requests_total"],
+  "max_series": 1
+}
