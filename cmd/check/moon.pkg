@@ -1,0 +1,12 @@
+import {
+  "cn-wn/moonmetricgate" @gate,
+  "moonbitlang/async/fs",
+  "moonbitlang/async/stdio",
+  "moonbitlang/core/buffer",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+}
+
+supported_targets = "+wasm+native"
+
+pkgtype(kind: "executable")

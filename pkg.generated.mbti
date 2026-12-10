@@ -1,0 +1,38 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "cn-wn/moonmetricgate"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn evaluate(Plan, String) -> Report raise GateError
+
+// Errors
+pub suberror GateError {
+  InvalidInput(String, String)
+}
+
+// Types and methods
+pub struct Plan {
+  // private fields
+}
+pub fn Plan::parse(String) -> Self raise GateError
+
+pub struct Report {
+  verdict : Verdict
+  // private fields
+}
+pub fn Report::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Verdict {
+  Pass
+  Block
+  Inconclusive
+}
+
+// Type aliases
+
+// Traits

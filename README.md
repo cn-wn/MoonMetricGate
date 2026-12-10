@@ -1,0 +1,44 @@
+# MoonMetricGate
+
+MoonMetricGate replays baseline and candidate Prometheus metric relabeling rules on the same OpenMetrics capture. CI can block when a rule merges distinct series, removes an observed required metric, or exceeds a series budget.
+
+## Run the demo
+
+Install MoonBit and run these commands from the repository root. The exporter records requests with two status values and reports a background queue gauge. Its OpenMetrics output comes from a running registry, and both rules consume the same capture.
+
+```sh
+moon run examples/exporter > capture.om
+moon run cmd/check -- examples/budget.json capture.om
+moon run cmd/check -- examples/collision.json capture.om
+moon run cmd/check -- examples/required.json capture.om
+```
+
+On PowerShell 7 these commands also produce a UTF-8 capture. The CLI writes a JSON report and returns **0** for pass, **1** for policy block, **2** for invalid input, and **3** for insufficient evidence.
+
+| Use case | Input and result |
+| --- | --- |
+| Reduce ingestion volume | Drop `demo_queue_depth` and verify that the exporter retains two series, within the configured budget. |
+| Evaluate a label removal | Remove `status` from request metrics. The report identifies the two original series that would share the same identity, even though the unique output count decreased. |
+| Protect a dashboard input | Mark `demo_queue_depth` as required and replay the same drop rule. Its loss blocks release. A required sample missing from the capture returns insufficient evidence if there is no confirmed violation. |
+
+## API
+
+Import `cn-wn/moonmetricgate` in a MoonBit module. `Plan::parse(text)` validates the versioned JSON plan. `evaluate(plan, capture)` returns a `Report` with a typed `verdict` and `to_json()`. Invalid input raises `GateError` with a location and message. The root library supports Wasm, Wasm-GC, JavaScript and native. The file CLI targets Wasm and native.
+
+## Input and interpretation
+
+- Supply one complete, nonempty OpenMetrics 1.0 scrape with `# EOF`, before metric relabeling. Include job and instance labels in that input if the deployment rules depend on them. The replay accepts ordinary ASCII label names and rejects explicit sample timestamps and exemplars.
+- Plan version 1 accepts ordered `keep` and `drop` with one `source_labels` entry and a literal-valued `regex`. `labeldrop` accepts exactly one ordinary label name. A missing source label reads as the empty string. Other actions, regex metacharacters, JSON keys and duplicate keys produce diagnostics.
+- Series identity uses the sample name and all nonempty labels, regardless of label order. Reports contain label values as collision and change evidence. Use synthetic or approved captures when sharing reports.
+- The budget counts unique series in this capture. A collision remains a blocking finding even if it reduces that count. Reports retain the added and removed identities and both versions' collision evidence. Scrape scheduling, target discovery, target label merging, Prometheus-generated series and live TSDB behavior are outside this model.
+- Limits are 2,097,152 UTF-16 code units and 20,000 series per capture, 131,072 code units per plan, 64 rules per version and 256 required names.
+
+## Scope and next steps
+
+ExporterContract checks declared exporter contracts and observed descriptors, including required labels and classic buckets. MoonMetricGate takes a common capture and applies two ordered relabeling pipelines to track the ingestion-side effects of configuration changes.
+
+The first milestone covers single-capture literal rules, deterministic evidence, and a CI process exit code. Next steps are multi-capture comparisons with explicit source identity, followed by a tested adapter for broader Prometheus rule syntax.
+
+## Sources and license
+
+Released under Apache-2.0. OpenMetrics parsing, validation and exposition use [moonopenmetrics 0.1.1](https://mooncakes.io/docs/JYPeng487/moonopenmetrics) (Apache-2.0). File I/O uses [moonbitlang/async 0.22.5](https://github.com/moonbitlang/async) (Apache-2.0). The demo workload and tests are authored in this repository. Rule semantics follow the [Prometheus reference](https://prometheus.io/docs/prometheus/latest/configuration/configuration/#relabel_config). The scope comparison uses [ExporterContract](https://github.com/cn-nnzy/ExporterContract).

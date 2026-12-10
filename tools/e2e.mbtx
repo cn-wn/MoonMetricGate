@@ -1,0 +1,56 @@
+---
+import {
+  "moonbitlang/async/fs",
+  "moonbitlang/async/shell",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+---
+
+async fn check_demo(
+  target : String,
+  plan : String,
+  capture : String,
+  expected_code : Int,
+  expected_verdict : String,
+) -> Json {
+  let run = @shell.Cmd("moon", [
+    "run", "--target", target, "cmd/check", "--", plan, capture,
+  ]).output(timeout_ms=120000)
+  if run.exit_code() != expected_code {
+    fail("expected exit \{expected_code}, got \{run.exit_code()}: \{run.stderr()}")
+  }
+  let report = @json.parse(run.stdout())
+  guard report is { "verdict": String(verdict), .. } &&
+    verdict == expected_verdict else {
+    fail("expected verdict \{expected_verdict}")
+  }
+  report
+}
+
+async fn main {
+  guard @env.args() is [_, target] else {
+    fail("usage: moon run tools/e2e.mbtx -- wasm|native")
+  }
+  let exporter = @shell.Cmd("moon", [
+    "run", "--target", target, "examples/exporter",
+  ]).output(timeout_ms=120000)
+  if exporter.exit_code() != 0 {
+    fail("example exporter failed: \{exporter.stderr()}")
+  }
+  let capture = "_build/moonmetricgate-e2e-" + target + ".om"
+  @fs.write_file(capture, exporter.stdout())
+  let budget = check_demo(target, "examples/budget.json", capture, 0, "pass")
+  guard budget is { "candidate_series": Number(2, ..), .. } else {
+    fail("budget example should retain two series")
+  }
+  let collision = check_demo(target, "examples/collision.json", capture, 1, "block")
+  guard collision is { "candidate_collisions": [_], .. } else {
+    fail("collision example should report one collision")
+  }
+  let required = check_demo(target, "examples/required.json", capture, 1, "block")
+  guard required is { "missing_required": [String("demo_queue_depth")], .. } else {
+    fail("required example should report the missing gauge")
+  }
+  println("MoonMetricGate end-to-end passed on " + target)
+}

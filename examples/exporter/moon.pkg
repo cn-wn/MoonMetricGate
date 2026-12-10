@@ -1,0 +1,5 @@
+import {
+  "JYPeng487/moonopenmetrics" @om,
+}
+
+pkgtype(kind: "executable")

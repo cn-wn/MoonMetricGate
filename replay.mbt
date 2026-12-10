@@ -1,0 +1,216 @@
+///|
+priv struct Series {
+  name : String
+  labels : Array[@om.Label]
+}
+
+///|
+priv struct Replay {
+  groups : Map[String, Array[String]]
+  emitted : Set[String]
+  dropped : Int32
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum Verdict {
+  Pass
+  Block
+  Inconclusive
+}
+
+///|
+pub struct Report {
+  verdict : Verdict
+  priv data : Json
+}
+
+///|
+/// A deterministic JSON report with observed counts and collision witnesses.
+pub fn Report::to_json(self : Report) -> Json {
+  self.data
+}
+
+///|
+fn series_key(name : String, labels : Array[@om.Label]) -> String {
+  name + @om.encode_label_set(labels.filter(label => !label.value.is_empty()))
+}
+
+///|
+fn read_capture(text : String) -> Array[Series] raise GateError {
+  if text.length() > 2097152 {
+    reject("capture", "capture exceeds 2097152 UTF-16 code units")
+  }
+  let document = match @om.parse(text) {
+    Ok(value) => value
+    Err(error) =>
+      raise InvalidInput(
+        "capture:\{error.line}:\{error.column}",
+        "invalid OpenMetrics 1.0 text",
+      )
+  }
+  let identity : Set[String] = Set([])
+  let series = []
+  for family in document.families {
+    for sample in family.samples {
+      if series.length() == 20000 {
+        reject("capture", "capture exceeds 20000 series")
+      }
+      if !valid_name(sample.name, metric=true) {
+        reject(family.name, "unsupported sample name")
+      }
+      if sample.timestamp is Some(_) || sample.exemplar is Some(_) {
+        reject(
+          family.name,
+          "capture profile excludes explicit timestamps and exemplars",
+        )
+      }
+      let labels = sample.labels.copy()
+      let names : Set[String] = Set([])
+      for label in labels {
+        if !valid_name(label.name, metric=false) ||
+          label.name.has_prefix("__") ||
+          names.contains(label.name) {
+          reject(family.name, "expected unique ordinary ASCII capture labels")
+        }
+        names.insert(label.name)
+      }
+      labels.sort_by((a, b) => a.name.compare(b.name))
+      let key = series_key(sample.name, labels)
+      if identity.contains(key) {
+        reject(family.name, "duplicate input series identity")
+      }
+      identity.insert(key)
+      series.push({ name: sample.name, labels, })
+    }
+  }
+  for issue in @om.validate(document).issues {
+    if issue.code != "missing_help" {
+      reject(issue.family, "invalid OpenMetrics document: \{issue.code}")
+    }
+  }
+  if series.is_empty() {
+    reject("capture", "supply a non-empty OpenMetrics 1.0 capture")
+  }
+  series
+}
+
+///|
+fn label_value(
+  name : String,
+  labels : Array[@om.Label],
+  key : String,
+) -> String {
+  if key == "__name__" {
+    return name
+  }
+  for label in labels {
+    if label.name == key {
+      return label.value
+    }
+  }
+  ""
+}
+
+///|
+fn apply(series : Series, rules : Array[Rule]) -> String? {
+  let mut labels = series.labels
+  for rule in rules {
+    match rule {
+      Keep(key, value) =>
+        if label_value(series.name, labels, key) != value {
+          return None
+        }
+      Drop(key, value) =>
+        if label_value(series.name, labels, key) == value {
+          return None
+        }
+      LabelDrop(key) => labels = labels.filter(label => label.name != key)
+    }
+  }
+  Some(series_key(series.name, labels))
+}
+
+///|
+fn replay(series : Array[Series], rules : Array[Rule]) -> Replay {
+  let groups : Map[String, Array[String]] = Map([])
+  let emitted : Set[String] = Set([])
+  let mut dropped = 0
+  for entry in series {
+    match apply(entry, rules) {
+      None => dropped += 1
+      Some(destination) => {
+        emitted.insert(entry.name)
+        let original = series_key(entry.name, entry.labels)
+        match groups.get(destination) {
+          Some(sources) => sources.push(original)
+          None => groups[destination] = [original]
+        }
+      }
+    }
+  }
+  { groups, emitted, dropped, }
+}
+
+///|
+fn collisions(replay : Replay, keys : Array[String]) -> Array[Json] {
+  let result : Array[Json] = []
+  for key in keys {
+    let sources = replay.groups[key]
+    if sources.length() > 1 {
+      sources.sort()
+      result.push({ "output": Json(key), "inputs": Json(sources) })
+    }
+  }
+  result
+}
+
+///|
+/// Replay both policies across one pre-relabel scrape and evaluate the candidate.
+pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
+  let series = read_capture(capture)
+  let originals : Set[String] = Set([])
+  for entry in series {
+    originals.insert(entry.name)
+  }
+  let baseline = replay(series, plan.baseline)
+  let candidate = replay(series, plan.candidate)
+  let old_keys = baseline.groups.keys().collect()
+  old_keys.sort()
+  let new_keys = candidate.groups.keys().collect()
+  new_keys.sort()
+  let old_collisions = collisions(baseline, old_keys)
+  let new_collisions = collisions(candidate, new_keys)
+  let missing = plan.required.filter(name => {
+    originals.contains(name) && !candidate.emitted.contains(name)
+  })
+  let unobserved = plan.required.filter(name => !originals.contains(name))
+  let over_budget = new_keys.length() > plan.max_series
+  let (verdict, status) = if !new_collisions.is_empty() ||
+    !missing.is_empty() ||
+    over_budget {
+    (Block, "block")
+  } else if !unobserved.is_empty() {
+    (Inconclusive, "inconclusive")
+  } else {
+    (Pass, "pass")
+  }
+  let data : Json = {
+    "version": Json(1),
+    "verdict": Json(status),
+    "input_series": Json(series.length()),
+    "baseline_series": Json(old_keys.length()),
+    "candidate_series": Json(new_keys.length()),
+    "baseline_dropped": Json(baseline.dropped),
+    "candidate_dropped": Json(candidate.dropped),
+    "added": Json(new_keys.filter(key => !baseline.groups.contains(key))),
+    "removed": Json(old_keys.filter(key => !candidate.groups.contains(key))),
+    "baseline_collisions": Json(old_collisions),
+    "candidate_collisions": Json(new_collisions),
+    "missing_required": Json(missing),
+    "unobserved_required": Json(unobserved),
+    "max_series": Json(plan.max_series),
+    "over_budget": Json(over_budget),
+  }
+  { verdict, data, }
+}

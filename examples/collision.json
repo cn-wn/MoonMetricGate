@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "baseline": [],
+  "candidate": [{"action": "labeldrop", "regex": "status"}],
+  "required_metrics": ["demo_http_requests_total"],
+  "max_series": 3
+}

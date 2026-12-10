@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "baseline": [],
+  "candidate": [{"action": "drop", "source_labels": ["__name__"], "regex": "demo_queue_depth"}],
+  "required_metrics": ["demo_http_requests_total"],
+  "max_series": 2
+}
