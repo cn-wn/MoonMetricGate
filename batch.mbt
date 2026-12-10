@@ -99,8 +99,13 @@ pub fn evaluate_targets(
     for series in input {
       originals.insert(series.name)
     }
-    let before = replay(input, plan.baseline)
-    let after = replay(input, plan.candidate)
+    let (before, after) = (
+      replay(input, plan.baseline),
+      replay(input, plan.candidate),
+    ) catch {
+      InvalidInput(location, message) =>
+        raise InvalidInput(path + "." + location, message)
+    }
     baseline.add_target(target, before)
     candidate.add_target(target, after)
     targets.push({

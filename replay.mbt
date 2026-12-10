@@ -129,7 +129,7 @@ fn source_value(
 }
 
 ///|
-fn apply(series : Series, rules : Array[Rule]) -> String? {
+fn apply(series : Series, rules : Array[Rule]) -> String? raise GateError {
   let mut labels = series.labels
   for rule in rules {
     match rule {
@@ -145,13 +145,17 @@ fn apply(series : Series, rules : Array[Rule]) -> String? {
         labels = labels.filter(label => matcher.execute(label.name) is None)
       LabelKeep(matcher) =>
         labels = labels.filter(label => matcher.execute(label.name) is Some(_))
+      Replace(replacement) => labels = replacement.apply(series.name, labels)
     }
   }
   Some(series_key(series.name, labels))
 }
 
 ///|
-fn replay(series : Array[Series], rules : Array[Rule]) -> Replay {
+fn replay(
+  series : Array[Series],
+  rules : Array[Rule],
+) -> Replay raise GateError {
   let groups : Map[String, Array[String]] = Map([])
   let emitted : Set[String] = Set([])
   let mut dropped = 0

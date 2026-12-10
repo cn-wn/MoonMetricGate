@@ -9,6 +9,7 @@ priv enum Rule {
   Drop(SourceLabels, @string.Regex)
   LabelDrop(@string.Regex)
   LabelKeep(@string.Regex)
+  Replace(Replacement)
 }
 
 ///|
@@ -138,6 +139,7 @@ fn read_rule(value : Json, path : String) -> Rule raise GateError {
     raise InvalidInput(path, "expected a rule object")
   }
   match fields.get("action") {
+    Some(String("replace")) => Replace(read_replacement(fields, path))
     Some(String("labeldrop")) | Some(String("labelkeep")) => {
       only_fields(fields, ["action", "regex"], path)
       let keep = fields.get("action") is Some(String("labelkeep"))
@@ -166,7 +168,7 @@ fn read_rule(value : Json, path : String) -> Rule raise GateError {
     _ =>
       raise InvalidInput(
         path + ".action",
-        "supported actions are keep, drop, labeldrop and labelkeep",
+        "supported actions are keep, drop, labeldrop, labelkeep and replace",
       )
   }
 }

@@ -83,6 +83,10 @@ async fn main {
   guard filtered is { "candidate_series": Number(1, ..), "candidate_dropped": Number(2, ..), .. } else {
     fail("regex demo should keep only the successful requests")
   }
+  let rewritten = check_demo(target, "examples/regex-replace.json", capture, 1, "block")
+  guard rewritten is { "candidate_collisions": [{ "inputs": [_, _], .. }], .. } else {
+    fail("regex rewrite should report a collision between both request series")
+  }
   check_targets(target)
   println("MoonMetricGate end-to-end passed on " + target)
 }

@@ -55,6 +55,12 @@ Run `moon run cmd/check -- examples/regex-filter.json capture.om` after generati
 
 Patterns match the entire input, including alternations. Wildcards match newlines. The supported subset includes groups, non-capturing groups, classes, anchors, alternation, and `*`, `+` and `?` repetition. `\d`, `\w`, `\s` and their complements expand to Prometheus-compatible ASCII ranges outside bracket expressions. Unsupported escapes and group modifiers, counted repetitions and invalid patterns produce a diagnostic at the rule's `regex` field.
 
+## Rewrite label values
+
+Run `moon run cmd/check -- examples/regex-replace.json capture.om` against the same exporter capture. The `replace` rule rewrites both request status labels to their route, so the original request series collide. The report includes both original identities and the shared output identity.
+
+`replace` accepts the same ordered `source_labels`, `separator` and `regex` as a series filter. Supply a fixed ordinary `target_label` and optionally a `replacement` (default `$1`). Numeric references support `$1`, `${1}` and `$0` for the whole match. Use `$$` for a literal dollar and braces before adjacent text. A nonmatch keeps the current label value. An empty expansion deletes the label. An unmatched or absent capture contributes an empty value. Named captures and target-label templates are outside this profile. An expanded value over 4,096 UTF-16 code units fails with a rule-local diagnostic.
+
 ## Sources and license
 
 Released under Apache-2.0. OpenMetrics parsing, validation and exposition use [moonopenmetrics 0.1.1](https://mooncakes.io/docs/JYPeng487/moonopenmetrics) (Apache-2.0). File I/O uses [moonbitlang/async 0.22.5](https://github.com/moonbitlang/async) (Apache-2.0). Regex matching uses [MoonBit core string](https://mooncakes.io/docs/moonbitlang/core/string) (Apache-2.0). The demo workload and tests are authored in this repository. Rule semantics follow the [Prometheus reference](https://prometheus.io/docs/prometheus/latest/configuration/configuration/#relabel_config). The scope comparison uses [ExporterContract](https://github.com/cn-nnzy/ExporterContract).

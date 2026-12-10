@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "baseline": [],
+  "candidate": [{
+    "action": "replace",
+    "source_labels": ["route", "status"],
+    "regex": "(/[^;]+);[0-9]+",
+    "target_label": "status",
+    "replacement": "${1}"
+  }],
+  "required_metrics": ["demo_http_requests_total"],
+  "max_series": 3
+}
