@@ -25,6 +25,18 @@ On PowerShell 7 these commands also produce a UTF-8 capture. The CLI writes a JS
 
 Import `cn-wn/moonmetricgate` in a MoonBit module. `Plan::parse(text)` validates the versioned JSON plan. `evaluate(plan, capture)` returns a `Report` with a typed `verdict` and `to_json()`. Invalid input raises `GateError` with a location and message. The root library supports Wasm, Wasm-GC, JavaScript and native. The file CLI targets Wasm and native.
 
+## Compare multiple scrape targets
+
+```sh
+moon run examples/exporter -- edge-a > edge-a.om
+moon run examples/exporter -- edge-b > edge-b.om
+moon run cmd/check -- examples/targets.json --targets edge-a edge-a.om edge-b edge-b.om
+```
+
+This change removes the `instance` label. Each capture is safe when replayed alone. Together the two replicas produce three cross-target collisions. The report lists each affected output and both source target IDs, alongside per-target counts.
+
+Call `evaluate_targets(plan, captures)` with pairs of target ID and capture text. In batch mode the budget counts unique output identities across all supplied targets and required sample names must survive somewhere in the batch. Include any Prometheus-added identity labels in the input captures. Target IDs identify the evidence and do not add labels to the samples. Batch limits are 32 targets, 8,388,608 combined UTF-16 code units and 100,000 input series. IDs must be distinct.
+
 ## Input and interpretation
 
 - Supply one complete, nonempty OpenMetrics 1.0 scrape with `# EOF`, before metric relabeling. Include job and instance labels in that input if the deployment rules depend on them. The replay accepts ordinary ASCII label names and rejects explicit sample timestamps and exemplars.
@@ -37,7 +49,7 @@ Import `cn-wn/moonmetricgate` in a MoonBit module. `Plan::parse(text)` validates
 
 ExporterContract checks declared exporter contracts and observed descriptors, including required labels and classic buckets. MoonMetricGate takes a common capture and applies two ordered relabeling pipelines to track the ingestion-side effects of configuration changes.
 
-The first milestone covers single-capture literal rules, deterministic evidence, and a CI process exit code. Next steps are multi-capture comparisons with explicit source identity, followed by a tested adapter for broader Prometheus rule syntax.
+The current implementation covers single-target and multi-target replay with literal rules, deterministic evidence and a CI process exit code. The next step is broader Prometheus rule syntax.
 
 ## Sources and license
 

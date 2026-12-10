@@ -1,5 +1,6 @@
 import {
   "JYPeng487/moonopenmetrics" @om,
+  "moonbitlang/core/env",
 }
 
 pkgtype(kind: "executable")

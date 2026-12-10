@@ -1,0 +1,156 @@
+///|
+priv struct FleetReplay {
+  groups : Map[String, Array[Json]]
+  emitted : Set[String]
+  mut dropped : Int32
+}
+
+///|
+fn FleetReplay::new() -> FleetReplay {
+  { groups: Map([]), emitted: Set([]), dropped: 0, }
+}
+
+///|
+fn FleetReplay::add_target(
+  self : FleetReplay,
+  target : String,
+  replay : Replay,
+) -> Unit {
+  self.dropped += replay.dropped
+  for name in replay.emitted {
+    self.emitted.insert(name)
+  }
+  for output, sources in replay.groups {
+    sources.sort()
+    let witnesses = match self.groups.get(output) {
+      Some(witnesses) => witnesses
+      None => {
+        let witnesses = []
+        self.groups[output] = witnesses
+        witnesses
+      }
+    }
+    for input in sources {
+      witnesses.push({ "target": Json(target), "series": Json(input) })
+    }
+  }
+}
+
+///|
+fn FleetReplay::collisions(
+  self : FleetReplay,
+  keys : Array[String],
+) -> Array[Json] {
+  let collisions : Array[Json] = []
+  for key in keys {
+    let witnesses = self.groups[key]
+    if witnesses.length() > 1 {
+      collisions.push({ "output": Json(key), "inputs": Json(witnesses) })
+    }
+  }
+  collisions
+}
+
+///|
+/// Replay one batch of pre-relabel scrapes, keyed by distinct target IDs.
+/// Target IDs identify witnesses. The labels in the capture determine series identity.
+pub fn evaluate_targets(
+  plan : Plan,
+  captures : Array[(String, String)],
+) -> Report raise GateError {
+  if captures.is_empty() || captures.length() > 32 {
+    reject("targets", "supply 1 to 32 target captures")
+  }
+  let ordered = captures.copy()
+  ordered.sort_by((a, b) => a.0.compare(b.0))
+  let baseline = FleetReplay::new()
+  let candidate = FleetReplay::new()
+  let originals : Set[String] = Set([])
+  let targets : Array[Json] = []
+  let mut previous = ""
+  let mut total_units = 0
+  let mut total_series = 0
+  for capture in ordered {
+    let (target, text) = capture
+    let path = "targets[" + Json(target).stringify() + "]"
+    if target.is_empty() ||
+      target.length() > 128 ||
+      target.trim().to_owned() != target {
+      reject(
+        "targets", "target IDs must contain 1 to 128 code units without surrounding whitespace",
+      )
+    }
+    if target == previous {
+      reject(path, "duplicate target ID")
+    }
+    previous = target
+    if text.length() > 8388608 - total_units {
+      reject("targets", "combined captures exceed 8388608 UTF-16 code units")
+    }
+    total_units += text.length()
+    let input = read_capture(text) catch {
+      InvalidInput(location, message) =>
+        raise InvalidInput(path + "." + location, message)
+    }
+    total_series += input.length()
+    if total_series > 100000 {
+      reject("targets", "combined captures exceed 100000 series")
+    }
+    for series in input {
+      originals.insert(series.name)
+    }
+    let before = replay(input, plan.baseline)
+    let after = replay(input, plan.candidate)
+    baseline.add_target(target, before)
+    candidate.add_target(target, after)
+    targets.push({
+      "target": Json(target),
+      "input_series": Json(input.length()),
+      "baseline_series": Json(before.groups.length()),
+      "candidate_series": Json(after.groups.length()),
+      "baseline_dropped": Json(before.dropped),
+      "candidate_dropped": Json(after.dropped),
+    })
+  }
+  let old_keys = baseline.groups.keys().collect()
+  let new_keys = candidate.groups.keys().collect()
+  old_keys.sort()
+  new_keys.sort()
+  let new_collisions = candidate.collisions(new_keys)
+  let missing = plan.required.filter(name => {
+    originals.contains(name) && !candidate.emitted.contains(name)
+  })
+  let unobserved = plan.required.filter(name => !originals.contains(name))
+  let over_budget = new_keys.length() > plan.max_series
+  let (verdict, status) = if !new_collisions.is_empty() ||
+    !missing.is_empty() ||
+    over_budget {
+    (Block, "block")
+  } else if !unobserved.is_empty() {
+    (Inconclusive, "inconclusive")
+  } else {
+    (Pass, "pass")
+  }
+  {
+    verdict,
+    data: {
+      "version": Json(1),
+      "scope": Json("targets"),
+      "verdict": Json(status),
+      "targets": Json(targets),
+      "input_series": Json(total_series),
+      "baseline_series": Json(old_keys.length()),
+      "candidate_series": Json(new_keys.length()),
+      "baseline_dropped": Json(baseline.dropped),
+      "candidate_dropped": Json(candidate.dropped),
+      "added": Json(new_keys.filter(key => !baseline.groups.contains(key))),
+      "removed": Json(old_keys.filter(key => !candidate.groups.contains(key))),
+      "baseline_collisions": Json(baseline.collisions(old_keys)),
+      "candidate_collisions": Json(new_collisions),
+      "missing_required": Json(missing),
+      "unobserved_required": Json(unobserved),
+      "max_series": Json(plan.max_series),
+      "over_budget": Json(over_budget),
+    },
+  }
+}

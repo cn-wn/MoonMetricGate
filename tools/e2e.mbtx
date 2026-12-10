@@ -14,9 +14,18 @@ async fn check_demo(
   expected_code : Int,
   expected_verdict : String,
 ) -> Json {
+  check_cli(target, [plan, capture], expected_code, expected_verdict)
+}
+
+async fn check_cli(
+  target : String,
+  args : Array[String],
+  expected_code : Int,
+  expected_verdict : String,
+) -> Json {
   let run = @shell.Cmd("moon", [
-    "run", "--target", target, "cmd/check", "--", plan, capture,
-  ]).output(timeout_ms=120000)
+    "run", "--target", target, "cmd/check", "--",
+  ] + args).output(timeout_ms=120000)
   if run.exit_code() != expected_code {
     fail("expected exit \{expected_code}, got \{run.exit_code()}: \{run.stderr()}")
   }
@@ -26,6 +35,24 @@ async fn check_demo(
     fail("expected verdict \{expected_verdict}")
   }
   report
+}
+
+async fn check_targets(backend : String) -> Unit {
+  let args = ["examples/targets.json", "--targets"]
+  for name in ["edge-a", "edge-b"] {
+    let exporter = @shell.Cmd("moon", [
+      "run", "--target", backend, "examples/exporter", "--", name,
+    ]).output(timeout_ms=120000)
+    assert_eq(exporter.exit_code(), 0)
+    let capture = "_build/fleet-\{backend}-\{name}.om"
+    @fs.write_file(capture, exporter.stdout())
+    args.push(name)
+    args.push(capture)
+  }
+  let report = check_cli(backend, args, 1, "block")
+  guard report is { "baseline_series": Number(6, ..), "candidate_series": Number(3, ..), "candidate_collisions": [_, _, _], .. } else {
+    fail("expected three collisions across the two exporter targets")
+  }
 }
 
 async fn main {
@@ -52,5 +79,6 @@ async fn main {
   guard required is { "missing_required": [String("demo_queue_depth")], .. } else {
     fail("required example should report the missing gauge")
   }
+  check_targets(target)
   println("MoonMetricGate end-to-end passed on " + target)
 }
