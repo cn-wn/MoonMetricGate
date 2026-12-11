@@ -53,7 +53,7 @@ ExporterContract checks declared exporter contracts and observed descriptors, in
 
 Run `moon run cmd/check -- examples/regex-filter.json capture.om` after generating the demo capture. The rule keeps requests with a 2xx status, reducing the three input series to one.
 
-Patterns match the entire input, including alternations. Wildcards match newlines. The supported subset includes groups, non-capturing groups, classes, anchors, alternation, and `*`, `+` and `?` repetition. `\d`, `\w`, `\s` and their complements expand to Prometheus-compatible ASCII ranges outside bracket expressions. Unsupported escapes and group modifiers, counted repetitions and invalid patterns produce a diagnostic at the rule's `regex` field.
+Patterns match the entire input, including alternations. Wildcards match newlines. The supported subset includes groups, non-capturing groups, classes, anchors, alternation and the repetition operators `*`, `+`, `?`, `{n}`, `{n,}` and `{n,m}`. Explicit bounds may range from 0 to 256. Nested counts are checked against an expanded-pattern complexity limit. `\d`, `\w`, `\s` and their complements expand to Prometheus-compatible ASCII ranges outside bracket expressions. Unsupported syntax and invalid patterns produce a diagnostic at the rule's `regex` field.
 
 ## Rewrite label values
 

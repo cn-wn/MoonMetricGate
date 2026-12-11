@@ -65,13 +65,50 @@ test "regex alternation is anchored and the wildcard includes newline" {
 
 ///|
 test "invalid or unsupported regex syntax returns a rule-local diagnostic" {
-  for pattern in ["[", "(?=x)", "\\1", "a{2}", "[\\d]", "abc\\", "x)|y(?:"] {
+  for
+    pattern in [
+      "[", "(?=x)", "\\1", "a{257}", "[\\d]", "abc\\", "x)|y(?:", "a{4,2}", "a{2",
+      "(a{256}){256}",
+    ] {
     let rule : Json = { "action": Json("drop"), "regex": Json(pattern) }
     let parsed = Ok(plan(Json([rule]).stringify(), "[]", 3)) catch {
       e => Err(e)
     }
     assert_true(
       parsed is Err(@moonmetricgate.InvalidInput("$.candidate[0].regex", _)),
+    )
+  }
+}
+
+///|
+test "counted regex bounds and nested repetitions are anchored" {
+  for
+    case in [
+      ("a{2,4}", "a", "aaaa"),
+      ("a{3,}", "aa", "aaa"),
+      ("(ab{2}){2}", "abb", "abbabb"),
+      ("a{256}", "a".repeat(255), "a".repeat(256)),
+      ("a\\{2\\}", "aa", "a{2}"),
+    ] {
+    let (pattern, below, matches) = case
+    let rule : Json = {
+      "action": Json("keep"),
+      "source_labels": Json(["route"]),
+      "regex": Json(pattern),
+    }
+    let config = plan(Json([rule]).stringify(), "[]", 3)
+    let capture = input(
+      first="test_http{route=\"\{below}\"} 8",
+      second="test_http{route=\"\{matches}\"} 1",
+    )
+    assert_true(
+      @moonmetricgate.evaluate(config, capture).to_json()
+      is {
+        "candidate_series": Number(1, ..),
+        "removed": [String(removed), String(_)],
+        ..
+      } &&
+      (removed.contains(below) || removed.contains("test_queue")),
     )
   }
 }
