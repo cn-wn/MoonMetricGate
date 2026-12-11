@@ -11,6 +11,7 @@ priv enum Rule {
   LabelKeep(@string.Regex)
   Replace(Replacement)
   EqualFilter(SourceLabels, String, Bool)
+  HashMod(SourceLabels, String, UInt64)
 }
 
 ///|
@@ -143,6 +144,30 @@ fn read_rule(value : Json, path : String) -> Rule raise GateError {
   }
   match fields.get("action") {
     Some(String("replace")) => Replace(read_replacement(fields, path))
+    Some(String("hashmod")) => {
+      only_fields(
+        fields,
+        ["action", "source_labels", "separator", "target_label", "modulus"],
+        path,
+      )
+      guard fields.get("target_label") is Some(String(target)) &&
+        valid_name(target, metric=false) &&
+        !target.has_prefix("__") else {
+        raise InvalidInput(
+          path + ".target_label",
+          "expected an ordinary label for the shard number",
+        )
+      }
+      let location = path + ".modulus"
+      guard fields.get("modulus") is Some(Number(_, repr=Some(number))) else {
+        raise InvalidInput(location, "expected a positive decimal UInt64")
+      }
+      HashMod(
+        read_sources(fields, path),
+        target,
+        parse_modulus(number, location),
+      )
+    }
     Some(String("keepequal")) | Some(String("dropequal")) => {
       only_fields(fields, ["action", "source_labels", "target_label"], path)
       guard fields.get("target_label") is Some(String(target)) &&
@@ -187,7 +212,7 @@ fn read_rule(value : Json, path : String) -> Rule raise GateError {
     _ =>
       raise InvalidInput(
         path + ".action",
-        "supported actions are keep, drop, keepequal, dropequal, labeldrop, labelkeep and replace",
+        "supported actions are keep, drop, keepequal, dropequal, labeldrop, labelkeep, replace and hashmod",
       )
   }
 }
@@ -209,7 +234,11 @@ fn read_plan_fields(text : String) -> Map[String, Json] raise GateError {
   if text.length() > 131072 {
     reject("$", "plan exceeds 131072 UTF-16 code units")
   }
-  let json = @json.parse(text, reject_duplicate_keys=true) catch {
+  let json = @json.parse(
+    text,
+    reject_duplicate_keys=true,
+    preserve_number_repr=true,
+  ) catch {
     error => raise InvalidInput("$", "invalid JSON: \{error}")
   }
   guard json is Object(fields) else {

@@ -174,10 +174,19 @@ fn Replacement::apply(
     }
     return { name: value, labels, }
   }
-  let updated = labels.filter(label => label.name != self.target)
-  if written != 0 {
-    updated.push(@om.Label::new(self.target, value))
+  { name, labels: set_label(labels, self.target, value), }
+}
+
+///|
+fn set_label(
+  labels : Array[@om.Label],
+  target : String,
+  value : String,
+) -> Array[@om.Label] {
+  let updated = labels.filter(label => label.name != target)
+  if !value.is_empty() {
+    updated.push(@om.Label::new(target, value))
     updated.sort_by((a, b) => a.name.compare(b.name))
   }
-  { name, labels: updated, }
+  updated
 }

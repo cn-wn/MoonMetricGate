@@ -83,7 +83,7 @@ test "missing and duplicate scrape jobs cannot silently select a policy" {
 
 ///|
 test "unsupported metric actions are reported at the selected YAML rule" {
-  let yaml = "scrape_configs: [{job_name: orders, metric_relabel_configs: [{action: hashmod}]}]"
+  let yaml = "scrape_configs: [{job_name: orders, metric_relabel_configs: [{action: labelmap}]}]"
   let result = Ok(
     @moonmetricgate.Plan::from_prometheus_yaml(
       yaml_policy(),

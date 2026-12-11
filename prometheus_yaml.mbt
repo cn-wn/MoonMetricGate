@@ -189,6 +189,16 @@ fn read_prometheus_rules(
         if !parameters.contains("action") {
           parameters["action"] = Json("replace")
         }
+        if parameters.get("action") is Some(String("hashmod")) &&
+          parameters.get("modulus") is Some(String(number)) {
+          parameters["modulus"] = @json.parse(number, preserve_number_repr=true) catch {
+            _ =>
+              raise InvalidInput(
+                path + ".modulus",
+                "expected a positive decimal UInt64",
+              )
+          }
+        }
         rules.push(read_rule(Json::object(parameters), path))
       }
       rules

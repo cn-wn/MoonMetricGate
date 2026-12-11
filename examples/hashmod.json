@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "baseline": [],
+  "candidate": [
+    {"action":"hashmod","source_labels":["status"],"target_label":"shard","modulus":7},
+    {"action":"keep","source_labels":["shard"],"regex":"6"}
+  ],
+  "required_metrics": ["demo_http_requests_total"],
+  "max_series": 1
+}

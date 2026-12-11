@@ -67,6 +67,10 @@ Run `moon run cmd/check -- examples/regex-replace.json capture.om` against the s
 
 Run `moon run cmd/check -- examples/metric-rename.json capture.om` to rename the queue gauge and make it a required output. Set `target_label` to `__name__` in a `replace` rule to rename a sample. Later rules see the new name, collision evidence lists the original identities, and required metrics are checked against the final names. A required name emitted only by the baseline still counts as observed. Each rewritten name must be a valid nonempty ASCII sample name.
 
+## Replay hash-based sharding
+
+Run `moon run cmd/check -- examples/hashmod.json capture.om`. The `hashmod` rule joins source labels in order, hashes the UTF-8 bytes and takes the Prometheus MD5 remainder for a positive decimal `modulus`. It writes the shard to an ordinary `target_label`, where later rules can read it. The example keeps the single series in shard 6. The remainder uses [moonbitlang/x/crypto](https://github.com/moonbitlang/x) (Apache-2.0) for MD5 and can be replayed from JSON or Prometheus YAML.
+
 ## Set an added-series budget
 
 The optional JSON policy field `max_added_series` limits unique candidate output identities absent from the baseline output. Removed identities do not offset additions. This works for a single capture or across the batch union and can be set with either input format. Run `moon run cmd/check -- examples/added-budget.json capture.om` to see a rename exceed a zero-addition budget while both versions emit three series.

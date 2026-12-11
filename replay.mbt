@@ -151,6 +151,10 @@ fn apply(series : Series, rules : Array[Rule]) -> Series? raise GateError {
         name = updated.name
         labels = updated.labels
       }
+      HashMod(source, target, modulus) => {
+        let shard = hash_shard(source_value(name, labels, source), modulus)
+        labels = set_label(labels, target, shard)
+      }
       EqualFilter(source, target, keep) => {
         let equal = source_value(name, labels, source) ==
           label_value(name, labels, target)
