@@ -1,0 +1,224 @@
+///|
+priv struct YamlFields {
+  values : Map[String, Json]
+  mut key : String?
+}
+
+///|
+priv enum YamlFrame {
+  Sequence(Array[Json], Int32)
+  Mapping(YamlFields, Int32)
+}
+
+///|
+priv struct PrometheusYaml {
+  documents : Array[Json]
+  frames : Array[YamlFrame]
+  anchors : Map[Int32, Json]
+  mut events : Int32
+}
+
+///|
+fn PrometheusYaml::append(
+  self : PrometheusYaml,
+  node : Json,
+  anchor : Int32,
+  mark : @yaml.Marker,
+) -> Unit raise @yaml.YamlError {
+  if anchor != 0 {
+    self.anchors[anchor] = node
+  }
+  match self.frames.last() {
+    None => self.documents.push(node)
+    Some(Sequence(items, _)) => items.push(node)
+    Some(Mapping(fields, _)) =>
+      match fields.key {
+        None => {
+          guard node is String(key) else {
+            raise @yaml.YamlError(mark~, info="expected a scalar mapping key")
+          }
+          if key == "<<" {
+            raise @yaml.YamlError(
+              mark~,
+              info="YAML merge keys require an expanded configuration",
+            )
+          }
+          if fields.values.contains(key) {
+            raise @yaml.YamlError(mark~, info="duplicate mapping key: \{key}")
+          }
+          fields.key = Some(key)
+        }
+        Some(key) => {
+          fields.values[key] = node
+          fields.key = None
+        }
+      }
+  }
+}
+
+///|
+impl @yaml.MarkedEventReceiver for PrometheusYaml with fn on_event(
+  self,
+  event,
+  mark,
+) {
+  self.events += 1
+  if self.events > 65536 || self.frames.length() > 64 {
+    raise @yaml.YamlError(mark~, info="YAML exceeds event or nesting limit")
+  }
+  match event {
+    DocumentStart => self.anchors.clear()
+    Scalar(value~, style~, id~, tag~) => {
+      if tag is Some(tag) &&
+        !(tag.handle == "tag:yaml.org,2002:" && tag.suffix == "str") {
+        raise @yaml.YamlError(mark~, info="unsupported explicit YAML tag")
+      }
+      let scalar : Json = if tag is None &&
+        style is Plain &&
+        (
+          value == "" ||
+          value == "~" ||
+          value == "null" ||
+          value == "Null" ||
+          value == "NULL"
+        ) {
+        Json::null()
+      } else {
+        Json(value)
+      }
+      self.append(scalar, id, mark)
+    }
+    Alias(id~) => {
+      guard self.anchors.get(id) is Some(value) else {
+        raise @yaml.YamlError(mark~, info="unresolved or recursive YAML alias")
+      }
+      self.append(value, 0, mark)
+    }
+    SequenceStart(id~, tag~) => {
+      if tag is Some(_) {
+        raise @yaml.YamlError(
+          mark~,
+          info="unsupported explicit YAML collection tag",
+        )
+      }
+      self.frames.push(Sequence([], id))
+    }
+    MappingStart(id~, tag~) => {
+      if tag is Some(_) {
+        raise @yaml.YamlError(
+          mark~,
+          info="unsupported explicit YAML collection tag",
+        )
+      }
+      self.frames.push(Mapping({ values: Map([]), key: None, }, id))
+    }
+    SequenceEnd | MappingEnd =>
+      match self.frames.pop() {
+        Some(Sequence(items, anchor)) =>
+          self.append(Json::array(items), anchor, mark)
+        Some(Mapping(fields, anchor)) =>
+          self.append(Json::object(fields.values), anchor, mark)
+        None =>
+          raise @yaml.YamlError(mark~, info="unexpected end of YAML collection")
+      }
+    _ => ()
+  }
+}
+
+///|
+fn read_prometheus_rules(
+  text : String,
+  side : String,
+  job : String,
+) -> Array[Rule] raise GateError {
+  if text.length() > 1048576 {
+    reject(side, "Prometheus YAML exceeds 1048576 UTF-16 code units")
+  }
+  let reader : PrometheusYaml = {
+    documents: [],
+    frames: [],
+    anchors: Map([]),
+    events: 0,
+  }
+  let parser = @yaml.Parser(text)
+  parser.keep_tags(true)
+  parser.load(reader, true) catch {
+    @yaml.YamlError(mark~, info~) =>
+      raise InvalidInput(side + ":\{mark.line}:\{mark.col + 1}", info)
+  }
+  guard reader.documents is [{ "scrape_configs": Array(configs), .. }] else {
+    raise InvalidInput(
+      side + ".scrape_configs",
+      "expected one Prometheus YAML document with inline scrape_configs",
+    )
+  }
+  let mut selected = None
+  let mut rule_path = ""
+  for index, config in configs {
+    let path = side + ".scrape_configs[\{index}]"
+    guard config is { "job_name": String(name), .. } else {
+      raise InvalidInput(path + ".job_name", "expected a scrape job name")
+    }
+    if name == job {
+      if selected is Some(_) {
+        reject(path + ".job_name", "duplicate selected scrape job")
+      }
+      if config is Object(fields) {
+        selected = Some(
+          fields.get("metric_relabel_configs").unwrap_or(Json::null()),
+        )
+        rule_path = path + ".metric_relabel_configs"
+      }
+    }
+  }
+  match selected {
+    None =>
+      raise InvalidInput(
+        side + ".scrape_configs",
+        "inline job \{job} was not found",
+      )
+    Some(Null) => []
+    Some(Array(items)) if items.length() <= 64 => {
+      let rules = []
+      for index, item in items {
+        let path = rule_path + "[\{index}]"
+        guard item is Object(fields) else {
+          raise InvalidInput(path, "expected a metric relabeling rule mapping")
+        }
+        let parameters = fields.copy()
+        if !parameters.contains("action") {
+          parameters["action"] = Json("replace")
+        }
+        rules.push(read_rule(Json::object(parameters), path))
+      }
+      rules
+    }
+    _ =>
+      raise InvalidInput(
+        rule_path, "expected a sequence of at most 64 metric relabeling rules",
+      )
+  }
+}
+
+///|
+/// Use the metric relabeling rules for an inline scrape job in two Prometheus YAML files.
+/// The policy JSON supplies version, required_metrics, and max_series.
+pub fn Plan::from_prometheus_yaml(
+  policy : String,
+  baseline : String,
+  candidate : String,
+  job~ : String,
+) -> Plan raise GateError {
+  if job.is_empty() {
+    reject("job", "supply an inline scrape job name")
+  }
+  let fields = read_plan_fields(policy)
+  only_fields(fields, ["version", "required_metrics", "max_series"], "$")
+  let (required, max_series) = read_policy(fields)
+  {
+    baseline: read_prometheus_rules(baseline, "baseline", job),
+    candidate: read_prometheus_rules(candidate, "candidate", job),
+    required,
+    max_series,
+  }
+}

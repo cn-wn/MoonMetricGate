@@ -1,5 +1,6 @@
 import {
   "JYPeng487/moonopenmetrics" @om,
+  "moonbit-community/yaml",
   "moonbitlang/core/json",
   "moonbitlang/core/string",
 }

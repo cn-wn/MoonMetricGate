@@ -186,8 +186,7 @@ fn read_rules(value : Json?, path : String) -> Array[Rule] raise GateError {
 }
 
 ///|
-/// Read the version-1 JSON replay plan. Unsupported rules fail explicitly.
-pub fn Plan::parse(text : String) -> Plan raise GateError {
+fn read_plan_fields(text : String) -> Map[String, Json] raise GateError {
   if text.length() > 131072 {
     reject("$", "plan exceeds 131072 UTF-16 code units")
   }
@@ -197,11 +196,13 @@ pub fn Plan::parse(text : String) -> Plan raise GateError {
   guard json is Object(fields) else {
     raise InvalidInput("$", "expected a plan object")
   }
-  only_fields(
-    fields,
-    ["version", "baseline", "candidate", "required_metrics", "max_series"],
-    "$",
-  )
+  fields
+}
+
+///|
+fn read_policy(
+  fields : Map[String, Json],
+) -> (Array[String], Int32) raise GateError {
   guard fields.get("version") == Some(Json(1)) else {
     raise InvalidInput("$.version", "expected version 1")
   }
@@ -230,10 +231,23 @@ pub fn Plan::parse(text : String) -> Plan raise GateError {
     required.push(name)
   }
   required.sort()
+  (required, limit.to_int())
+}
+
+///|
+/// Read the version-1 JSON replay plan. Unsupported rules fail explicitly.
+pub fn Plan::parse(text : String) -> Plan raise GateError {
+  let fields = read_plan_fields(text)
+  only_fields(
+    fields,
+    ["version", "baseline", "candidate", "required_metrics", "max_series"],
+    "$",
+  )
+  let (required, max_series) = read_policy(fields)
   {
     baseline: read_rules(fields.get("baseline"), "$.baseline"),
     candidate: read_rules(fields.get("candidate"), "$.candidate"),
     required,
-    max_series: limit.to_int(),
+    max_series,
   }
 }

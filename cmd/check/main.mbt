@@ -22,15 +22,17 @@ async fn read_text(path : String, max_bytes : Int32) -> String {
 }
 
 ///|
-async fn run(args : Array[String]) -> @gate.Report {
+async fn run_captures(
+  plan : @gate.Plan,
+  args : ArrayView[String],
+) -> @gate.Report {
   match args {
-    [_, plan_path, "--targets", .. files] => {
+    ["--targets", .. files] => {
       if files.length() == 0 || files.length() > 64 || files.length() % 2 != 0 {
         raise FileError(
           "--targets", "supply 1 to 32 TARGET_ID CAPTURE.om pairs",
         )
       }
-      let plan = @gate.Plan::parse(read_text(plan_path, 393216))
       let captures = []
       let mut total_units = 0
       for index = 0; index < files.length(); index = index + 2 {
@@ -46,13 +48,39 @@ async fn run(args : Array[String]) -> @gate.Report {
       }
       @gate.evaluate_targets(plan, captures)
     }
-    [_, plan_path, capture_path] => {
-      let plan = @gate.Plan::parse(read_text(plan_path, 393216))
-      @gate.evaluate(plan, read_text(capture_path, 6291456))
-    }
+    [capture_path] => @gate.evaluate(plan, read_text(capture_path, 6291456))
     _ =>
       raise FileError(
-        "arguments", "usage: moonmetricgate PLAN.json CAPTURE.om or PLAN.json --targets ID CAPTURE.om [ID CAPTURE.om ...]",
+        "arguments", "expected CAPTURE.om or --targets ID CAPTURE.om [ID CAPTURE.om ...]",
+      )
+  }
+}
+
+///|
+async fn run(args : Array[String]) -> @gate.Report {
+  match args {
+    [
+      _,
+      "--prometheus",
+      policy_path,
+      baseline_path,
+      candidate_path,
+      job,
+      .. captures,
+    ] => {
+      let policy = read_text(policy_path, 393216)
+      let baseline = read_text(baseline_path, 3145728)
+      let candidate = read_text(candidate_path, 3145728)
+      run_captures(
+        @gate.Plan::from_prometheus_yaml(policy, baseline, candidate, job~),
+        captures,
+      )
+    }
+    [_, plan_path, .. captures] if plan_path != "--prometheus" =>
+      run_captures(@gate.Plan::parse(read_text(plan_path, 393216)), captures)
+    _ =>
+      raise FileError(
+        "arguments", "usage: moonmetricgate PLAN.json CAPTURES or --prometheus POLICY.json BASELINE.yml CANDIDATE.yml JOB CAPTURES",
       )
   }
 }

@@ -61,6 +61,17 @@ Run `moon run cmd/check -- examples/regex-replace.json capture.om` against the s
 
 `replace` accepts the same ordered `source_labels`, `separator` and `regex` as a series filter. Supply a fixed ordinary `target_label` and optionally a `replacement` (default `$1`). Numeric references support `$1`, `${1}` and `$0` for the whole match. Define named groups with `(?P<name>...)` or `(?<name>...)` and reference them with `$name` or `${name}`. Each name must be unique and use ASCII letters, digits or underscores, starting with a letter or underscore. Use `$$` for a literal dollar and braces before adjacent text. A nonmatch keeps the current label value. An empty expansion deletes the label. An unmatched or absent capture contributes an empty value. Target-label templates are outside this profile. An expanded value over 4,096 UTF-16 code units fails with a rule-local diagnostic.
 
+## Read Prometheus YAML directly
+
+```sh
+moon run examples/exporter > capture.om
+moon run cmd/check -- --prometheus examples/prometheus/policy.json examples/prometheus/baseline.yml examples/prometheus/candidate.yml orders capture.om
+```
+
+The command selects the `orders` job in both files and replays its ordered `metric_relabel_configs`. The candidate YAML uses a named capture to rewrite a label. It produces the same collision report as the JSON replacement demo. For a batch, replace `capture.om` with `--targets ID FILE [ID FILE ...]`. The policy JSON contains `version`, `required_metrics` and `max_series`.
+
+Library callers can use `Plan::from_prometheus_yaml(policy, baseline, candidate, job~)` and pass the plan to either evaluator. The importer reads one YAML document per file and selects one matching job under inline `scrape_configs`. A missing or null `metric_relabel_configs` is an empty rule sequence. An omitted rule action defaults to `replace`. Scalar text keeps its spelling, including unquoted numbers used as regexes. Supported rule fields and limits match JSON replay. The importer rejects duplicate mappings or jobs, recursive aliases and merge keys. Target relabeling and scrape jobs sourced through `scrape_config_files` are outside the import scope.
+
 ## Sources and license
 
-Released under Apache-2.0. OpenMetrics parsing, validation and exposition use [moonopenmetrics 0.1.1](https://mooncakes.io/docs/JYPeng487/moonopenmetrics) (Apache-2.0). File I/O uses [moonbitlang/async 0.22.5](https://github.com/moonbitlang/async) (Apache-2.0). Regex matching uses [MoonBit core string](https://mooncakes.io/docs/moonbitlang/core/string) (Apache-2.0). The demo workload and tests are authored in this repository. Rule semantics follow the [Prometheus reference](https://prometheus.io/docs/prometheus/latest/configuration/configuration/#relabel_config). The scope comparison uses [ExporterContract](https://github.com/cn-nnzy/ExporterContract).
+Released under Apache-2.0. OpenMetrics parsing, validation and exposition use [moonopenmetrics 0.1.1](https://mooncakes.io/docs/JYPeng487/moonopenmetrics) (Apache-2.0). File I/O uses [moonbitlang/async 0.22.5](https://github.com/moonbitlang/async) (Apache-2.0). Regex matching uses [MoonBit core string](https://mooncakes.io/docs/moonbitlang/core/string) (Apache-2.0). YAML events come from [moonbit-community/yaml 0.0.10](https://github.com/moonbit-community/yaml.mbt) (MIT). The demo workload and tests are authored in this repository. Rule semantics follow the [Prometheus reference](https://prometheus.io/docs/prometheus/latest/configuration/configuration/#relabel_config). The scope comparison uses [ExporterContract](https://github.com/cn-nnzy/ExporterContract).

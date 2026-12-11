@@ -17,4 +17,5 @@ preferred_target = "wasm"
 import {
   "JYPeng487/moonopenmetrics@0.1.1",
   "moonbitlang/async@0.22.5",
+  "moonbit-community/yaml@0.0.10",
 }

@@ -20,6 +20,7 @@ pub suberror GateError {
 pub struct Plan {
   // private fields
 }
+pub fn Plan::from_prometheus_yaml(String, String, String, job~ : String) -> Self raise GateError
 pub fn Plan::parse(String) -> Self raise GateError
 
 pub struct Report {
