@@ -115,3 +115,36 @@ test "invalid expansion fails locally and oversized output identifies the rule a
   )
   assert_true(@moonmetricgate.evaluate(config, input()).verdict == Pass)
 }
+
+///|
+test "Go and angle-bracket capture names coexist with numeric groups" {
+  let config = plan(
+    (
+      #|[{"action":"replace","source_labels":["route"],"regex":"😀(?P<area>a{2})(?<section>b)?","target_label":"copy","replacement":"${area}_$section/$1-$2-$missing"}]
+    ),
+    "[]",
+    3,
+  )
+  let scrape = "# TYPE test_http gauge\ntest_http{route=\"😀aa\"} 1\n# EOF\n"
+  guard @moonmetricgate.evaluate(config, scrape).to_json()
+    is { "added": [String(series)], .. } else {
+    fail("expected a rewritten series")
+  }
+  assert_true(series.contains("copy=\"aa_/aa--\""))
+}
+
+///|
+test "duplicate or unsupported capture names are rejected before replay" {
+  for
+    pattern in [
+      "(?P<same>a)(?<same>b)", "(?<1>a)", "(?P<na-me>a)", "(?<unterminated",
+    ] {
+    let rule : Json = { "action": Json("drop"), "regex": Json(pattern) }
+    let result = Ok(plan(Json([rule]).stringify(), "[]", 3)) catch {
+      e => Err(e)
+    }
+    assert_true(
+      result is Err(@moonmetricgate.InvalidInput("$.candidate[0].regex", _)),
+    )
+  }
+}

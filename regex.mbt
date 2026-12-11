@@ -1,4 +1,23 @@
 ///|
+fn capture_name(
+  input : StringView,
+  location : String,
+) -> String raise GateError {
+  for offset, char in input {
+    if char == '>' {
+      let name = input[:offset].to_owned()
+      if !valid_name(name, metric=false) {
+        reject(
+          location, "expected an ASCII capture name starting with a letter or underscore",
+        )
+      }
+      return name
+    }
+  }
+  raise InvalidInput(location, "unterminated named capture")
+}
+
+///|
 fn counted_factor(
   bounds : StringView,
   location : String,
@@ -56,9 +75,17 @@ fn compile_matcher(
   let mut in_class = false
   let mut in_count = false
   let parents : Array[(Int32, Int32)] = []
+  let names : Set[String] = Set([])
+  let mut skip_to = 0
   let mut cost = 0
   let mut atom = 0
-  for offset, char in pattern {
+  let mut code_units = 0
+  for char in pattern {
+    let offset = code_units
+    code_units += if char.to_int() <= 0xFFFF { 1 } else { 2 }
+    if offset < skip_to {
+      continue
+    }
     if in_count {
       lowered.write_char(char)
       in_count = char != '}'
@@ -135,13 +162,33 @@ fn compile_matcher(
         }
         '(' if !in_class => {
           let rest = pattern[offset + 1:]
-          if rest.has_prefix("?") && !rest.has_prefix("?:") {
-            reject(location, "unsupported group modifier, use (...) or (?:...)")
-          }
           parents.push((cost, atom))
           cost = 0
           atom = 0
-          lowered.write_char(char)
+          let prefix_size = if rest.has_prefix("?P<") {
+            3
+          } else if rest.has_prefix("?<") {
+            2
+          } else {
+            0
+          }
+          if prefix_size != 0 {
+            let name = capture_name(rest[prefix_size:], location)
+            if names.contains(name) {
+              reject(location, "duplicate named capture: \{name}")
+            }
+            names.insert(name)
+            lowered.write_string("(?<" + name + ">")
+            skip_to = offset + 2 + prefix_size + name.length()
+          } else if rest.has_prefix("?:") {
+            lowered.write_string("(?:")
+            skip_to = offset + 3
+          } else {
+            if rest.has_prefix("?") {
+              reject(location, "unsupported group modifier")
+            }
+            lowered.write_char(char)
+          }
         }
         ')' if !in_class => {
           if parents.pop() is Some((outer, previous)) {

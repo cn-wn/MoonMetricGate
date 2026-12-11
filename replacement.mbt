@@ -2,6 +2,7 @@
 priv enum ReplacementPart {
   Text(String)
   Group(Int32)
+  NamedGroup(String)
 }
 
 ///|
@@ -44,24 +45,24 @@ fn read_parts(
       index += 1
     }
     let start = index
-    let mut group = 0
-    while index < chars.length() && digit(chars[index]) {
-      group = group * 10 + chars[index].to_int() - '0'.to_int()
+    let reference = StringBuilder()
+    while index < chars.length() &&
+          (
+            ascii_letter(chars[index]) ||
+            digit(chars[index]) ||
+            chars[index] == '_'
+          ) {
+      reference.write_char(chars[index])
       index += 1
-      if index - start > 3 {
-        reject(
-          location, "numeric capture references can use at most three digits",
-        )
-      }
     }
-    if index == start || (index - start > 1 && chars[start] == '0') {
+    if index == start {
       reject(
-        location, "use $1 or ${1} for numeric captures and $$ for a literal dollar",
+        location, "expected a named or numeric capture reference, or $$ for a literal dollar",
       )
     }
     if bracketed {
       if !(chars.get(index) is Some('}')) {
-        reject(location, "missing closing brace after numeric capture")
+        reject(location, "missing closing brace after capture reference")
       }
       index += 1
     } else if chars.get(index) is Some(next) &&
@@ -73,7 +74,26 @@ fn read_parts(
       parts.push(Text(prefix))
       literal = StringBuilder()
     }
-    parts.push(Group(group))
+    let name = reference.to_string()
+    if digit(chars[start]) {
+      let mut group = 0
+      if name.length() > 3 || (name.length() > 1 && chars[start] == '0') {
+        reject(
+          location, "use braces to separate numeric captures from adjacent text",
+        )
+      }
+      for char in name {
+        if !digit(char) {
+          reject(
+            location, "use braces to separate numeric captures from adjacent text",
+          )
+        }
+        group = group * 10 + char.to_int() - '0'.to_int()
+      }
+      parts.push(Group(group))
+    } else {
+      parts.push(NamedGroup(name))
+    }
   }
   let suffix = literal.to_string()
   if !suffix.is_empty() {
@@ -134,6 +154,7 @@ fn Replacement::apply(
     let fragment : StringView = match part {
       Text(text) => text[:]
       Group(index) => matched.group(index).unwrap_or(""[:])
+      NamedGroup(name) => matched.named_group(name).unwrap_or(""[:])
     }
     if fragment.length() > 4096 - written {
       reject(self.location, "expanded label exceeds 4096 UTF-16 code units")

@@ -4,9 +4,9 @@
   "candidate": [{
     "action": "replace",
     "source_labels": ["route", "status"],
-    "regex": "(/[^;]+);[0-9]+",
+    "regex": "(?P<route>/[^;]+);[0-9]{3}",
     "target_label": "status",
-    "replacement": "${1}"
+    "replacement": "${route}"
   }],
   "required_metrics": ["demo_http_requests_total"],
   "max_series": 3
