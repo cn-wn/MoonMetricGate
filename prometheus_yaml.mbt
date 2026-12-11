@@ -213,12 +213,17 @@ pub fn Plan::from_prometheus_yaml(
     reject("job", "supply an inline scrape job name")
   }
   let fields = read_plan_fields(policy)
-  only_fields(fields, ["version", "required_metrics", "max_series"], "$")
+  only_fields(
+    fields,
+    ["version", "required_metrics", "max_series", "max_added_series"],
+    "$",
+  )
   let (required, max_series) = read_policy(fields)
   {
     baseline: read_prometheus_rules(baseline, "baseline", job),
     candidate: read_prometheus_rules(candidate, "candidate", job),
     required,
     max_series,
+    max_added_series: read_added_limit(fields),
   }
 }

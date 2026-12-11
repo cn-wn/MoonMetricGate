@@ -101,6 +101,10 @@ async fn main {
   guard renamed is { "candidate_series": Number(1, ..), "added": [String("demo_queue_pending")], .. } else {
     fail("the renamed queue gauge should satisfy the required metric")
   }
+  let churn = check_demo(target, "examples/added-budget.json", capture, 1, "block")
+  guard churn is { "added_series": Number(1, ..), "over_added_budget": True, "over_budget": False, .. } else {
+    fail("a rename should exceed the addition budget at unchanged cardinality")
+  }
   check_targets(target)
   println("MoonMetricGate end-to-end passed on " + target)
 }

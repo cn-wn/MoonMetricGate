@@ -26,6 +26,7 @@ pub struct Plan {
   priv candidate : Array[Rule]
   priv required : Array[String]
   priv max_series : Int32
+  priv max_added_series : Int32?
 }
 
 ///|
@@ -217,18 +218,32 @@ fn read_plan_fields(text : String) -> Map[String, Json] raise GateError {
 }
 
 ///|
+fn read_series_limit(value : Json?, path : String) -> Int32 raise GateError {
+  guard value is Some(Number(limit, ..)) &&
+    limit >= 0 &&
+    limit <= 20000 &&
+    limit == limit.to_int().to_double() else {
+    raise InvalidInput(path, "expected an integer from 0 to 20000")
+  }
+  limit.to_int()
+}
+
+///|
+fn read_added_limit(fields : Map[String, Json]) -> Int32? raise GateError {
+  match fields.get("max_added_series") {
+    None => None
+    value => Some(read_series_limit(value, "$.max_added_series"))
+  }
+}
+
+///|
 fn read_policy(
   fields : Map[String, Json],
 ) -> (Array[String], Int32) raise GateError {
   guard fields.get("version") == Some(Json(1)) else {
     raise InvalidInput("$.version", "expected version 1")
   }
-  guard fields.get("max_series") is Some(Number(limit, ..)) &&
-    limit >= 0 &&
-    limit <= 20000 &&
-    limit == limit.to_int().to_double() else {
-    raise InvalidInput("$.max_series", "expected an integer from 0 to 20000")
-  }
+  let limit = read_series_limit(fields.get("max_series"), "$.max_series")
   guard fields.get("required_metrics") is Some(Array(names)) &&
     names.length() <= 256 else {
     raise InvalidInput(
@@ -248,7 +263,7 @@ fn read_policy(
     required.push(name)
   }
   required.sort()
-  (required, limit.to_int())
+  (required, limit)
 }
 
 ///|
@@ -257,7 +272,9 @@ pub fn Plan::parse(text : String) -> Plan raise GateError {
   let fields = read_plan_fields(text)
   only_fields(
     fields,
-    ["version", "baseline", "candidate", "required_metrics", "max_series"],
+    [
+      "version", "baseline", "candidate", "required_metrics", "max_series", "max_added_series",
+    ],
     "$",
   )
   let (required, max_series) = read_policy(fields)
@@ -266,5 +283,6 @@ pub fn Plan::parse(text : String) -> Plan raise GateError {
     candidate: read_rules(fields.get("candidate"), "$.candidate"),
     required,
     max_series,
+    max_added_series: read_added_limit(fields),
   }
 }

@@ -223,6 +223,28 @@ fn required_evidence(
 }
 
 ///|
+fn check_added_budget(limit : Int32?, added : Int32) -> Bool {
+  match limit {
+    Some(maximum) => added > maximum
+    None => false
+  }
+}
+
+///|
+fn add_budget_fields(
+  data : Map[String, Json],
+  limit : Int32?,
+  count : Int32,
+  over : Bool,
+) -> Unit {
+  if limit is Some(maximum) {
+    data["max_added_series"] = Json(maximum)
+    data["added_series"] = Json(count)
+    data["over_added_budget"] = Json(over)
+  }
+}
+
+///|
 /// Replay both policies across one pre-relabel scrape and evaluate the candidate.
 pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
   let series = read_capture(capture)
@@ -245,16 +267,19 @@ pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
     candidate.emitted,
   )
   let over_budget = new_keys.length() > plan.max_series
+  let added = new_keys.filter(key => !baseline.groups.contains(key))
+  let over_added = check_added_budget(plan.max_added_series, added.length())
   let (verdict, status) = if !new_collisions.is_empty() ||
     !missing.is_empty() ||
-    over_budget {
+    over_budget ||
+    over_added {
     (Block, "block")
   } else if !unobserved.is_empty() {
     (Inconclusive, "inconclusive")
   } else {
     (Pass, "pass")
   }
-  let data : Json = {
+  let data : Map[String, Json] = {
     "version": Json(1),
     "verdict": Json(status),
     "input_series": Json(series.length()),
@@ -262,7 +287,7 @@ pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
     "candidate_series": Json(new_keys.length()),
     "baseline_dropped": Json(baseline.dropped),
     "candidate_dropped": Json(candidate.dropped),
-    "added": Json(new_keys.filter(key => !baseline.groups.contains(key))),
+    "added": Json(added),
     "removed": Json(old_keys.filter(key => !candidate.groups.contains(key))),
     "baseline_collisions": Json(old_collisions),
     "candidate_collisions": Json(new_collisions),
@@ -271,5 +296,6 @@ pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
     "max_series": Json(plan.max_series),
     "over_budget": Json(over_budget),
   }
-  { verdict, data, }
+  add_budget_fields(data, plan.max_added_series, added.length(), over_added)
+  { verdict, data: Json::object(data), }
 }

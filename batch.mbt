@@ -129,35 +129,37 @@ pub fn evaluate_targets(
     candidate.emitted,
   )
   let over_budget = new_keys.length() > plan.max_series
+  let added = new_keys.filter(key => !baseline.groups.contains(key))
+  let over_added = check_added_budget(plan.max_added_series, added.length())
   let (verdict, status) = if !new_collisions.is_empty() ||
     !missing.is_empty() ||
-    over_budget {
+    over_budget ||
+    over_added {
     (Block, "block")
   } else if !unobserved.is_empty() {
     (Inconclusive, "inconclusive")
   } else {
     (Pass, "pass")
   }
-  {
-    verdict,
-    data: {
-      "version": Json(1),
-      "scope": Json("targets"),
-      "verdict": Json(status),
-      "targets": Json(targets),
-      "input_series": Json(total_series),
-      "baseline_series": Json(old_keys.length()),
-      "candidate_series": Json(new_keys.length()),
-      "baseline_dropped": Json(baseline.dropped),
-      "candidate_dropped": Json(candidate.dropped),
-      "added": Json(new_keys.filter(key => !baseline.groups.contains(key))),
-      "removed": Json(old_keys.filter(key => !candidate.groups.contains(key))),
-      "baseline_collisions": Json(baseline.collisions(old_keys)),
-      "candidate_collisions": Json(new_collisions),
-      "missing_required": Json(missing),
-      "unobserved_required": Json(unobserved),
-      "max_series": Json(plan.max_series),
-      "over_budget": Json(over_budget),
-    },
+  let data : Map[String, Json] = {
+    "version": Json(1),
+    "scope": Json("targets"),
+    "verdict": Json(status),
+    "targets": Json(targets),
+    "input_series": Json(total_series),
+    "baseline_series": Json(old_keys.length()),
+    "candidate_series": Json(new_keys.length()),
+    "baseline_dropped": Json(baseline.dropped),
+    "candidate_dropped": Json(candidate.dropped),
+    "added": Json(added),
+    "removed": Json(old_keys.filter(key => !candidate.groups.contains(key))),
+    "baseline_collisions": Json(baseline.collisions(old_keys)),
+    "candidate_collisions": Json(new_collisions),
+    "missing_required": Json(missing),
+    "unobserved_required": Json(unobserved),
+    "max_series": Json(plan.max_series),
+    "over_budget": Json(over_budget),
   }
+  add_budget_fields(data, plan.max_added_series, added.length(), over_added)
+  { verdict, data: Json::object(data), }
 }

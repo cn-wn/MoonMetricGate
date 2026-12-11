@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "baseline": [],
+  "candidate": [{"action":"replace","source_labels":["__name__"],"regex":"demo_queue_depth","target_label":"__name__","replacement":"demo_queue_pending"}],
+  "required_metrics": [],
+  "max_series": 3,
+  "max_added_series": 0
+}
