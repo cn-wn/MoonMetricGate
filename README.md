@@ -57,6 +57,8 @@ Patterns match the entire input, including alternations. Wildcards match newline
 
 ## Rewrite label values
 
+To compare labels literally, run `moon run cmd/check -- examples/equality-filter.json capture.om`. The example sets a temporary label to `200`, keeps series whose `status` equals that value, and removes the temporary label. `keepequal` and `dropequal` compare the ordered `source_labels` joined by `;` to the current value of `target_label`. Missing labels contribute an empty value.
+
 Run `moon run cmd/check -- examples/regex-replace.json capture.om` against the same exporter capture. The `replace` rule rewrites both request status labels to their route, so the original request series collide. The report includes both original identities and the shared output identity.
 
 `replace` accepts the same ordered `source_labels`, `separator` and `regex` as a series filter. Supply a fixed ordinary `target_label` and optionally a `replacement` (default `$1`). Numeric references support `$1`, `${1}` and `$0` for the whole match. Define named groups with `(?P<name>...)` or `(?<name>...)` and reference them with `$name` or `${name}`. Each name must be unique and use ASCII letters, digits or underscores, starting with a letter or underscore. Use `$$` for a literal dollar and braces before adjacent text. A nonmatch keeps the current label value. An empty expansion deletes the label. An unmatched or absent capture contributes an empty value. Target-label templates are outside this profile. An expanded value over 4,096 UTF-16 code units fails with a rule-local diagnostic.

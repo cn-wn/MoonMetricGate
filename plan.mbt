@@ -10,6 +10,7 @@ priv enum Rule {
   LabelDrop(@string.Regex)
   LabelKeep(@string.Regex)
   Replace(Replacement)
+  EqualFilter(SourceLabels, String, Bool)
 }
 
 ///|
@@ -140,6 +141,22 @@ fn read_rule(value : Json, path : String) -> Rule raise GateError {
   }
   match fields.get("action") {
     Some(String("replace")) => Replace(read_replacement(fields, path))
+    Some(String("keepequal")) | Some(String("dropequal")) => {
+      only_fields(fields, ["action", "source_labels", "target_label"], path)
+      guard fields.get("target_label") is Some(String(target)) &&
+        valid_name(target, metric=false) &&
+        (target == "__name__" || !target.has_prefix("__")) else {
+        raise InvalidInput(
+          path + ".target_label",
+          "expected an ordinary label or __name__",
+        )
+      }
+      EqualFilter(
+        read_sources(fields, path),
+        target,
+        fields.get("action") is Some(String("keepequal")),
+      )
+    }
     Some(String("labeldrop")) | Some(String("labelkeep")) => {
       only_fields(fields, ["action", "regex"], path)
       let keep = fields.get("action") is Some(String("labelkeep"))
@@ -168,7 +185,7 @@ fn read_rule(value : Json, path : String) -> Rule raise GateError {
     _ =>
       raise InvalidInput(
         path + ".action",
-        "supported actions are keep, drop, labeldrop, labelkeep and replace",
+        "supported actions are keep, drop, keepequal, dropequal, labeldrop, labelkeep and replace",
       )
   }
 }

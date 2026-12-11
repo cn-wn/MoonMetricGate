@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "baseline": [],
+  "candidate": [
+    {"action":"replace","target_label":"wanted_status","replacement":"200"},
+    {"action":"keepequal","source_labels":["status"],"target_label":"wanted_status"},
+    {"action":"labeldrop","regex":"wanted_status"}
+  ],
+  "required_metrics": ["demo_http_requests_total"],
+  "max_series": 1
+}

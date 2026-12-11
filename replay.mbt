@@ -146,6 +146,13 @@ fn apply(series : Series, rules : Array[Rule]) -> String? raise GateError {
       LabelKeep(matcher) =>
         labels = labels.filter(label => matcher.execute(label.name) is Some(_))
       Replace(replacement) => labels = replacement.apply(series.name, labels)
+      EqualFilter(source, target, keep) => {
+        let equal = source_value(series.name, labels, source) ==
+          label_value(series.name, labels, target)
+        if equal != keep {
+          return None
+        }
+      }
     }
   }
   Some(series_key(series.name, labels))
