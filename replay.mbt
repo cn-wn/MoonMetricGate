@@ -129,33 +129,38 @@ fn source_value(
 }
 
 ///|
-fn apply(series : Series, rules : Array[Rule]) -> String? raise GateError {
+fn apply(series : Series, rules : Array[Rule]) -> Series? raise GateError {
   let mut labels = series.labels
+  let mut name = series.name
   for rule in rules {
     match rule {
       Keep(source, matcher) =>
-        if matcher.execute(source_value(series.name, labels, source)) is None {
+        if matcher.execute(source_value(name, labels, source)) is None {
           return None
         }
       Drop(source, matcher) =>
-        if matcher.execute(source_value(series.name, labels, source)) is Some(_) {
+        if matcher.execute(source_value(name, labels, source)) is Some(_) {
           return None
         }
       LabelDrop(matcher) =>
         labels = labels.filter(label => matcher.execute(label.name) is None)
       LabelKeep(matcher) =>
         labels = labels.filter(label => matcher.execute(label.name) is Some(_))
-      Replace(replacement) => labels = replacement.apply(series.name, labels)
+      Replace(replacement) => {
+        let updated = replacement.apply(name, labels)
+        name = updated.name
+        labels = updated.labels
+      }
       EqualFilter(source, target, keep) => {
-        let equal = source_value(series.name, labels, source) ==
-          label_value(series.name, labels, target)
+        let equal = source_value(name, labels, source) ==
+          label_value(name, labels, target)
         if equal != keep {
           return None
         }
       }
     }
   }
-  Some(series_key(series.name, labels))
+  Some({ name, labels, })
 }
 
 ///|
@@ -169,8 +174,9 @@ fn replay(
   for entry in series {
     match apply(entry, rules) {
       None => dropped += 1
-      Some(destination) => {
-        emitted.insert(entry.name)
+      Some(output) => {
+        let destination = series_key(output.name, output.labels)
+        emitted.insert(output.name)
         let original = series_key(entry.name, entry.labels)
         match groups.get(destination) {
           Some(sources) => sources.push(original)
@@ -196,6 +202,27 @@ fn collisions(replay : Replay, keys : Array[String]) -> Array[Json] {
 }
 
 ///|
+fn required_evidence(
+  required : Array[String],
+  originals : Set[String],
+  baseline : Set[String],
+  candidate : Set[String],
+) -> (Array[String], Array[String]) {
+  let missing = []
+  let unobserved = []
+  for name in required {
+    if !candidate.contains(name) {
+      if originals.contains(name) || baseline.contains(name) {
+        missing.push(name)
+      } else {
+        unobserved.push(name)
+      }
+    }
+  }
+  (missing, unobserved)
+}
+
+///|
 /// Replay both policies across one pre-relabel scrape and evaluate the candidate.
 pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
   let series = read_capture(capture)
@@ -211,10 +238,12 @@ pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
   new_keys.sort()
   let old_collisions = collisions(baseline, old_keys)
   let new_collisions = collisions(candidate, new_keys)
-  let missing = plan.required.filter(name => {
-    originals.contains(name) && !candidate.emitted.contains(name)
-  })
-  let unobserved = plan.required.filter(name => !originals.contains(name))
+  let (missing, unobserved) = required_evidence(
+    plan.required,
+    originals,
+    baseline.emitted,
+    candidate.emitted,
+  )
   let over_budget = new_keys.length() > plan.max_series
   let (verdict, status) = if !new_collisions.is_empty() ||
     !missing.is_empty() ||

@@ -97,6 +97,10 @@ async fn main {
   guard equal is { "candidate_series": Number(1, ..), "candidate_dropped": Number(2, ..), "added": [], .. } else {
     fail("equality demo should retain only the successful request series")
   }
+  let renamed = check_demo(target, "examples/metric-rename.json", capture, 0, "pass")
+  guard renamed is { "candidate_series": Number(1, ..), "added": [String("demo_queue_pending")], .. } else {
+    fail("the renamed queue gauge should satisfy the required metric")
+  }
   check_targets(target)
   println("MoonMetricGate end-to-end passed on " + target)
 }

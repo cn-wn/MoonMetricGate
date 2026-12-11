@@ -117,10 +117,10 @@ fn read_replacement(
   )
   guard fields.get("target_label") is Some(String(target)) &&
     valid_name(target, metric=false) &&
-    !target.has_prefix("__") else {
+    (target == "__name__" || !target.has_prefix("__")) else {
     raise InvalidInput(
       path + ".target_label",
-      "expected a fixed ordinary label name",
+      "expected a fixed ordinary label name or __name__",
     )
   }
   let template = match fields.get("replacement") {
@@ -145,9 +145,11 @@ fn Replacement::apply(
   self : Replacement,
   name : String,
   labels : Array[@om.Label],
-) -> Array[@om.Label] raise GateError {
+) -> Series raise GateError {
   let input = source_value(name, labels, self.source)
-  guard self.matcher.execute(input) is Some(matched) else { return labels }
+  guard self.matcher.execute(input) is Some(matched) else {
+    return { name, labels, }
+  }
   let builder = StringBuilder()
   let mut written = 0
   for part in self.parts {
@@ -162,10 +164,20 @@ fn Replacement::apply(
     written += fragment.length()
     builder.write_string(fragment.to_owned())
   }
+  let value = builder.to_string()
+  if self.target == "__name__" {
+    if !valid_name(value, metric=true) {
+      reject(
+        self.location,
+        "rewritten metric name must be a nonempty valid ASCII sample name",
+      )
+    }
+    return { name: value, labels, }
+  }
   let updated = labels.filter(label => label.name != self.target)
   if written != 0 {
-    updated.push(@om.Label::new(self.target, builder.to_string()))
+    updated.push(@om.Label::new(self.target, value))
     updated.sort_by((a, b) => a.name.compare(b.name))
   }
-  updated
+  { name, labels: updated, }
 }

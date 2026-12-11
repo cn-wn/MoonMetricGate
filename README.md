@@ -63,6 +63,10 @@ Run `moon run cmd/check -- examples/regex-replace.json capture.om` against the s
 
 `replace` accepts the same ordered `source_labels`, `separator` and `regex` as a series filter. Supply a fixed ordinary `target_label` and optionally a `replacement` (default `$1`). Numeric references support `$1`, `${1}` and `$0` for the whole match. Define named groups with `(?P<name>...)` or `(?<name>...)` and reference them with `$name` or `${name}`. Each name must be unique and use ASCII letters, digits or underscores, starting with a letter or underscore. Use `$$` for a literal dollar and braces before adjacent text. A nonmatch keeps the current label value. An empty expansion deletes the label. An unmatched or absent capture contributes an empty value. Target-label templates are outside this profile. An expanded value over 4,096 UTF-16 code units fails with a rule-local diagnostic.
 
+### Rename a metric
+
+Run `moon run cmd/check -- examples/metric-rename.json capture.om` to rename the queue gauge and make it a required output. Set `target_label` to `__name__` in a `replace` rule to rename a sample. Later rules see the new name, collision evidence lists the original identities, and required metrics are checked against the final names. A required name emitted only by the baseline still counts as observed. Each rewritten name must be a valid nonempty ASCII sample name.
+
 ## Read Prometheus YAML directly
 
 ```sh

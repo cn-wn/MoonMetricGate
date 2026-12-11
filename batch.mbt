@@ -122,10 +122,12 @@ pub fn evaluate_targets(
   old_keys.sort()
   new_keys.sort()
   let new_collisions = candidate.collisions(new_keys)
-  let missing = plan.required.filter(name => {
-    originals.contains(name) && !candidate.emitted.contains(name)
-  })
-  let unobserved = plan.required.filter(name => !originals.contains(name))
+  let (missing, unobserved) = required_evidence(
+    plan.required,
+    originals,
+    baseline.emitted,
+    candidate.emitted,
+  )
   let over_budget = new_keys.length() > plan.max_series
   let (verdict, status) = if !new_collisions.is_empty() ||
     !missing.is_empty() ||
