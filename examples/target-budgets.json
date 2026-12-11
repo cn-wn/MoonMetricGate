@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "baseline": [],
+  "candidate": [],
+  "required_metrics": ["demo_http_requests_total"],
+  "max_series": 6,
+  "target_series_limits": {"edge-a": 2, "edge-b": 3}
+}

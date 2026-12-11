@@ -215,7 +215,9 @@ pub fn Plan::from_prometheus_yaml(
   let fields = read_plan_fields(policy)
   only_fields(
     fields,
-    ["version", "required_metrics", "max_series", "max_added_series"],
+    [
+      "version", "required_metrics", "max_series", "max_added_series", "target_series_limits",
+    ],
     "$",
   )
   let (required, max_series) = read_policy(fields)
@@ -225,5 +227,6 @@ pub fn Plan::from_prometheus_yaml(
     required,
     max_series,
     max_added_series: read_added_limit(fields),
+    target_series_limits: read_target_limits(fields),
   }
 }

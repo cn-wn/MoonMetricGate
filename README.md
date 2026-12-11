@@ -71,6 +71,16 @@ Run `moon run cmd/check -- examples/metric-rename.json capture.om` to rename the
 
 The optional JSON policy field `max_added_series` limits unique candidate output identities absent from the baseline output. Removed identities do not offset additions. This works for a single capture or across the batch union and can be set with either input format. Run `moon run cmd/check -- examples/added-budget.json capture.om` to see a rename exceed a zero-addition budget while both versions emit three series.
 
+## Set target-specific series budgets
+
+Set `target_series_limits` in the JSON policy to map capture IDs to limits. This works with named captures from either input format. The fleet budget still applies to the union of output identities. Each target budget checks the distinct candidate output identities within that target. A configured target missing from the capture batch makes the result inconclusive unless a confirmed violation already blocks it. The report records the limit, count and status for each configured target.
+
+```sh
+moon run cmd/check -- examples/target-budgets.json --targets edge-a edge-a.om edge-b edge-b.om
+```
+
+Using the two captures from the earlier demo, the fleet emits six series and stays within its total limit. The command exits with code 1 because `edge-a` emits three series against a limit of two.
+
 ## Read Prometheus YAML directly
 
 ```sh

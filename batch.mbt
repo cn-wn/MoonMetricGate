@@ -67,15 +67,14 @@ pub fn evaluate_targets(
   let candidate = FleetReplay::new()
   let originals : Set[String] = Set([])
   let targets : Array[Json] = []
+  let target_counts : Map[String, Int32] = Map([])
   let mut previous = ""
   let mut total_units = 0
   let mut total_series = 0
   for capture in ordered {
     let (target, text) = capture
     let path = "targets[" + Json(target).stringify() + "]"
-    if target.is_empty() ||
-      target.length() > 128 ||
-      target.trim().to_owned() != target {
+    if !valid_target_id(target) {
       reject(
         "targets", "target IDs must contain 1 to 128 code units without surrounding whitespace",
       )
@@ -108,6 +107,9 @@ pub fn evaluate_targets(
     }
     baseline.add_target(target, before)
     candidate.add_target(target, after)
+    if plan.target_series_limits.contains(target) {
+      target_counts[target] = after.groups.length()
+    }
     targets.push({
       "target": Json(target),
       "input_series": Json(input.length()),
@@ -131,12 +133,42 @@ pub fn evaluate_targets(
   let over_budget = new_keys.length() > plan.max_series
   let added = new_keys.filter(key => !baseline.groups.contains(key))
   let over_added = check_added_budget(plan.max_added_series, added.length())
+  let checked_targets = plan.target_series_limits.keys().collect()
+  checked_targets.sort()
+  let budgets : Array[Json] = []
+  let mut over_target_budget = false
+  let mut missing_target = false
+  for target in checked_targets {
+    let limit = plan.target_series_limits[target]
+    let count = target_counts.get(target)
+    let status = match count {
+      Some(observed) if observed > limit => {
+        over_target_budget = true
+        "exceeded"
+      }
+      Some(_) => "within_limit"
+      None => {
+        missing_target = true
+        "unobserved"
+      }
+    }
+    budgets.push({
+      "target": Json(target),
+      "max_series": Json(limit),
+      "candidate_series": match count {
+        Some(value) => Json(value)
+        None => Json::null()
+      },
+      "status": Json(status),
+    })
+  }
   let (verdict, status) = if !new_collisions.is_empty() ||
     !missing.is_empty() ||
     over_budget ||
-    over_added {
+    over_added ||
+    over_target_budget {
     (Block, "block")
-  } else if !unobserved.is_empty() {
+  } else if !unobserved.is_empty() || missing_target {
     (Inconclusive, "inconclusive")
   } else {
     (Pass, "pass")
@@ -161,5 +193,8 @@ pub fn evaluate_targets(
     "over_budget": Json(over_budget),
   }
   add_budget_fields(data, plan.max_added_series, added.length(), over_added)
+  if !budgets.is_empty() {
+    data["target_budgets"] = Json(budgets)
+  }
   { verdict, data: Json::object(data), }
 }

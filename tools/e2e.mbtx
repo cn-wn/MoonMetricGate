@@ -53,6 +53,11 @@ async fn check_targets(backend : String) -> Unit {
   guard report is { "baseline_series": Number(6, ..), "candidate_series": Number(3, ..), "candidate_collisions": [_, _, _], .. } else {
     fail("expected three collisions across the two exporter targets")
   }
+  args[0] = "examples/target-budgets.json"
+  let budget = check_cli(backend, args, 1, "block")
+  guard budget is { "over_budget": False, "target_budgets": [{ "status": String("exceeded"), .. }, { "status": String("within_limit"), .. }], .. } else {
+    fail("only edge-a should exceed its target budget")
+  }
 }
 
 async fn main {

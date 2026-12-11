@@ -247,6 +247,11 @@ fn add_budget_fields(
 ///|
 /// Replay both policies across one pre-relabel scrape and evaluate the candidate.
 pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
+  if plan.target_series_limits.length() != 0 {
+    reject(
+      "$.target_series_limits", "use named captures to evaluate target-specific budgets",
+    )
+  }
   let series = read_capture(capture)
   let originals : Set[String] = Set([])
   for entry in series {

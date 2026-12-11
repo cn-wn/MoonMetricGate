@@ -27,6 +27,7 @@ pub struct Plan {
   priv required : Array[String]
   priv max_series : Int32
   priv max_added_series : Int32?
+  priv target_series_limits : Map[String, Int32]
 }
 
 ///|
@@ -237,6 +238,41 @@ fn read_added_limit(fields : Map[String, Json]) -> Int32? raise GateError {
 }
 
 ///|
+fn valid_target_id(target : String) -> Bool {
+  !target.is_empty() &&
+  target.length() <= 128 &&
+  target.trim().to_owned() == target
+}
+
+///|
+fn read_target_limits(
+  fields : Map[String, Json],
+) -> Map[String, Int32] raise GateError {
+  let limits = Map([])
+  match fields.get("target_series_limits") {
+    None => ()
+    Some(Object(entries)) if entries.length() <= 32 => {
+      let targets = entries.keys().collect()
+      targets.sort()
+      for target in targets {
+        let path = "$.target_series_limits[" + Json(target).stringify() + "]"
+        if !valid_target_id(target) {
+          reject(
+            path, "expected a target ID of 1 to 128 code units without surrounding whitespace",
+          )
+        }
+        limits[target] = read_series_limit(entries.get(target), path)
+      }
+    }
+    _ =>
+      reject(
+        "$.target_series_limits", "expected an object with at most 32 target IDs",
+      )
+  }
+  limits
+}
+
+///|
 fn read_policy(
   fields : Map[String, Json],
 ) -> (Array[String], Int32) raise GateError {
@@ -274,6 +310,7 @@ pub fn Plan::parse(text : String) -> Plan raise GateError {
     fields,
     [
       "version", "baseline", "candidate", "required_metrics", "max_series", "max_added_series",
+      "target_series_limits",
     ],
     "$",
   )
@@ -284,5 +321,6 @@ pub fn Plan::parse(text : String) -> Plan raise GateError {
     required,
     max_series,
     max_added_series: read_added_limit(fields),
+    target_series_limits: read_target_limits(fields),
   }
 }
