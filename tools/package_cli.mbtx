@@ -1,0 +1,91 @@
+---
+import {
+  "moonbitlang/async/fs",
+  "moonbitlang/async/shell",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+---
+
+async fn native_binary() -> String {
+  let build = @shell.Cmd("moon", [
+    "build", "--target", "native", "--release", "--deny-warn", "--output-json", "cmd/check",
+  ]).output(timeout_ms=240000)
+  if build.exit_code() != 0 {
+    fail("native build failed: \{build.stderr()}\n\{build.stdout()}")
+  }
+  for line in build.stdout().split("\n") {
+    let event = @json.parse(line) catch { _ => Json::null() }
+    if event is {
+      "$message_type": String("artifact"),
+      "package": String("cn-wn/moonmetricgate/cmd/check"),
+      "target_backend": String("native"),
+      "path": String(path),
+      ..
+    } {
+      return path
+    }
+  }
+  fail("MoonBit did not report the native checker binary")
+}
+
+async fn main {
+  guard @env.args() is [_, os, arch] &&
+    (os == "Linux" || os == "macOS" || os == "Windows") &&
+    (arch == "X64" || arch == "ARM64") else {
+    fail("usage: moon run tools/package_cli.mbtx -- Linux|macOS|Windows X64|ARM64")
+  }
+  let platform = os + "-" + arch
+  let stage = "_build/package/" + platform
+  let unpacked = "_build/package/unpacked-" + platform
+  let archive = "_build/dist/moonmetricgate-" + platform + ".tar.gz"
+  let command = if os == "Windows" { "moonmetricgate.exe" } else { "moonmetricgate" }
+  @fs.mkdir(stage, recursive=true, allow_exist=true)
+  @fs.mkdir(unpacked, recursive=true, allow_exist=true)
+  @fs.mkdir("_build/dist", recursive=true, allow_exist=true)
+  let staged = stage + "/" + command
+  @fs.write_file(staged, @fs.read_file(native_binary()))
+  if os != "Windows" {
+    @fs.chmod(staged, 0o755)
+  }
+  for file in ["LICENSE", "README.md", "CHANGELOG.md"] {
+    @fs.write_file(stage + "/" + file, @fs.read_file(file))
+  }
+  @fs.write_file(stage + "/demo.json", @fs.read_file("examples/budget.json"))
+  let exporter = @shell.Cmd("moon", [
+    "run", "--target", "native", "--deny-warn", "examples/exporter",
+  ]).output(timeout_ms=120000)
+  if exporter.exit_code() != 0 {
+    fail("example exporter failed: \{exporter.stderr()}")
+  }
+  @fs.write_file(stage + "/demo.om", exporter.stdout())
+  let packed = @shell.Cmd("tar", [
+    "-czf", archive, "-C", stage, command, "LICENSE", "README.md", "CHANGELOG.md", "demo.json", "demo.om",
+  ]).output(timeout_ms=60000)
+  if packed.exit_code() != 0 {
+    fail("archive creation failed: \{packed.stderr()}")
+  }
+  let extracted = @shell.Cmd("tar", [
+    "-xzf", archive, "-C", unpacked,
+  ]).output(timeout_ms=60000)
+  if extracted.exit_code() != 0 {
+    fail("archive extraction failed: \{extracted.stderr()}")
+  }
+  let executable = "./" + unpacked + "/" + command
+  let help = @shell.Cmd(executable, ["--help"]).output(timeout_ms=30000)
+  if help.exit_code() != 0 || !help.stdout().contains("--prometheus") {
+    fail("the packaged executable must print CLI help")
+  }
+  let demo = @shell.Cmd(executable, [
+    unpacked + "/demo.json", unpacked + "/demo.om",
+  ]).output(timeout_ms=30000)
+  if demo.exit_code() != 0 {
+    fail("packaged checker failed: \{demo.stderr()}")
+  }
+  guard @json.parse(demo.stdout()) is {
+    "verdict": String("pass"), "candidate_series": Number(2, ..), ..
+  } else {
+    fail("packaged demo must pass with two retained series")
+  }
+  println(archive)
+}

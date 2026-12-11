@@ -48,3 +48,12 @@ jobs:
       - run: moon test --target native --deny-warn
       - run: moon run --deny-warn tools/e2e.mbtx -- wasm
       - run: moon run --deny-warn tools/e2e.mbtx -- native
+      - name: Build and test the native CLI archive
+        if: github.event_name != 'pull_request'
+        run: moon run --deny-warn tools/package_cli.mbtx -- ${{ runner.os }} ${{ runner.arch }}
+      - uses: actions/upload-artifact@v7
+        if: github.event_name != 'pull_request'
+        with:
+          path: _build/dist/moonmetricgate-${{ runner.os }}-${{ runner.arch }}.tar.gz
+          archive: false
+          if-no-files-found: error

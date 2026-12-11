@@ -87,7 +87,23 @@ async fn run(args : Array[String]) -> @gate.Report {
 
 ///|
 async fn main {
-  let result = run(@env.args()) catch {
+  let args = @env.args()
+  if args is [_, "--help" | "-h"] {
+    @stdio.stdout.write(
+      (
+        #|MoonMetricGate validates metric relabeling changes.
+        #|
+        #|  moonmetricgate PLAN.json CAPTURE.om
+        #|  moonmetricgate PLAN.json --targets ID CAPTURE.om [ID CAPTURE.om ...]
+        #|  moonmetricgate --prometheus POLICY.json BASELINE.yml CANDIDATE.yml JOB CAPTURES
+        #|
+        #|Exit codes: 0 pass, 1 blocked, 2 invalid input, 3 insufficient evidence.
+        #|
+      ),
+    )
+    return
+  }
+  let result = run(args) catch {
     @gate.InvalidInput(location, message) | FileError(location, message) => {
       let data : Json = { "location": Json(location), "error": Json(message) }
       @stdio.stderr.write(data.stringify() + "\n")

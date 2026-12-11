@@ -2,6 +2,17 @@
 
 MoonMetricGate replays baseline and candidate Prometheus metric relabeling rules on the same OpenMetrics capture. CI can block when a rule merges distinct series, removes an observed required metric, or exceeds a series budget.
 
+## Run the native CLI
+
+Open a successful push run under [GitHub Actions](https://github.com/cn-wn/MoonMetricGate/actions/workflows/verify.yml) and download the archive for your OS and architecture. Each archive contains the executable, the license and a complete demo. Extract it, then run these commands from the extracted directory:
+
+```sh
+./moonmetricgate --help
+./moonmetricgate demo.json demo.om
+```
+
+On Windows use `./moonmetricgate.exe`. The demo drops the queue gauge and passes with two request series. For source builds and other demonstrations, use the commands below. See the [0.1.0 changelog](CHANGELOG.md) for the supported workflow and limits.
+
 ## Run the demo
 
 Install MoonBit and run these commands from the repository root. The exporter records requests with two status values and reports a background queue gauge. Its OpenMetrics output comes from a running registry, and both rules consume the same capture.
