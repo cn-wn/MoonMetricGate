@@ -10,6 +10,7 @@ priv enum Rule {
   LabelDrop(@string.Regex)
   LabelKeep(@string.Regex)
   LabelMap(LabelMapping)
+  ChangeCase(SourceLabels, String, Bool, String)
   Replace(Replacement)
   EqualFilter(SourceLabels, String, Bool)
   HashMod(SourceLabels, String, UInt64)
@@ -147,6 +148,24 @@ fn read_rule(value : Json, path : String) -> Rule raise GateError {
   }
   match fields.get("action") {
     Some(String("labelmap")) => LabelMap(read_labelmap(fields, path))
+    Some(String("uppercase")) | Some(String("lowercase")) => {
+      only_fields(
+        fields,
+        ["action", "source_labels", "separator", "target_label"],
+        path,
+      )
+      let location = path + ".target_label"
+      guard fields.get("target_label") is Some(String(target)) else {
+        raise InvalidInput(location, "expected a destination label")
+      }
+      check_destination(target, location)
+      ChangeCase(
+        read_sources(fields, path),
+        target,
+        fields.get("action") is Some(String("uppercase")),
+        location,
+      )
+    }
     Some(String("replace")) => Replace(read_replacement(fields, path))
     Some(String("hashmod")) => {
       only_fields(
@@ -216,7 +235,7 @@ fn read_rule(value : Json, path : String) -> Rule raise GateError {
     _ =>
       raise InvalidInput(
         path + ".action",
-        "supported actions are keep, drop, keepequal, dropequal, labelmap, labeldrop, labelkeep, replace and hashmod",
+        "supported actions are keep, drop, keepequal, dropequal, labelmap, labeldrop, labelkeep, replace, lowercase, uppercase and hashmod",
       )
   }
 }

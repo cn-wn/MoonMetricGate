@@ -147,6 +147,14 @@ fn apply_rule(series : Series, rule : Rule) -> Series? raise GateError {
     LabelKeep(matcher) =>
       labels = labels.filter(label => matcher.execute(label.name) is Some(_))
     LabelMap(mapping) => return Some(mapping.apply(series))
+    ChangeCase(source, target, upper, location) => {
+      let value = convert_case(
+        source_value(name, labels, source),
+        upper,
+        location,
+      )
+      return Some(write_label(series, target, value, location))
+    }
     Replace(replacement) => {
       let updated = replacement.apply(name, labels)
       name = updated.name

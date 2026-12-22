@@ -62,6 +62,7 @@ fn Rule::action(self : Rule) -> String {
     Drop(_, _) => "drop"
     LabelKeep(_) => "labelkeep"
     LabelMap(_) => "labelmap"
+    ChangeCase(_, _, upper, _) => if upper { "uppercase" } else { "lowercase" }
     LabelDrop(_) => "labeldrop"
     Replace(_) => "replace"
     HashMod(_, _, _) => "hashmod"

@@ -48,7 +48,7 @@ async fn main {
   if os != "Windows" {
     @fs.chmod(staged, 0o755)
   }
-  for file in ["LICENSE", "README.md", "CHANGELOG.md"] {
+  for file in ["LICENSE", "UNICODE-LICENSE.txt", "README.md", "CHANGELOG.md"] {
     @fs.write_file(stage + "/" + file, @fs.read_file(file))
   }
   @fs.write_file(stage + "/demo.json", @fs.read_file("examples/budget.json"))
@@ -60,7 +60,7 @@ async fn main {
   }
   @fs.write_file(stage + "/demo.om", exporter.stdout())
   let packed = @shell.Cmd("tar", [
-    "-czf", archive, "-C", stage, command, "LICENSE", "README.md", "CHANGELOG.md", "demo.json", "demo.om",
+    "-czf", archive, "-C", stage, command, "LICENSE", "UNICODE-LICENSE.txt", "README.md", "CHANGELOG.md", "demo.json", "demo.om",
   ]).output(timeout_ms=60000)
   if packed.exit_code() != 0 {
     fail("archive creation failed: \{packed.stderr()}")
@@ -72,6 +72,7 @@ async fn main {
     fail("archive extraction failed: \{extracted.stderr()}")
   }
   let executable = "./" + unpacked + "/" + command
+  assert_eq(@fs.read_file(unpacked + "/UNICODE-LICENSE.txt").binary(), @fs.read_file("UNICODE-LICENSE.txt").binary())
   let help = @shell.Cmd(executable, ["--help"]).output(timeout_ms=30000)
   if help.exit_code() != 0 || !help.stdout().contains("--prometheus") {
     fail("the packaged executable must print CLI help")
