@@ -97,13 +97,15 @@ async fn main {
         #|  moonmetricgate PLAN.json --targets ID CAPTURE.om [ID CAPTURE.om ...]
         #|  moonmetricgate --prometheus POLICY.json BASELINE.yml CANDIDATE.yml JOB CAPTURES
         #|
+        #|Prefix either mode with --lineage to include every source and both outputs.
         #|Exit codes: 0 pass, 1 blocked, 2 invalid input, 3 insufficient evidence.
         #|
       ),
     )
     return
   }
-  let result = run(args) catch {
+  let detailed = args is [_, "--lineage", ..]
+  let result = run(if detailed { args[1:].to_owned() } else { args }) catch {
     @gate.InvalidInput(location, message) | FileError(location, message) => {
       let data : Json = { "location": Json(location), "error": Json(message) }
       @stdio.stderr.write(data.stringify() + "\n")
@@ -114,7 +116,8 @@ async fn main {
       @env.exit(2)
     }
   }
-  @stdio.stdout.write(result.to_json().stringify(indent=2) + "\n")
+  let json = if detailed { result.with_lineage() } else { result.to_json() }
+  @stdio.stdout.write(json.stringify(indent=2) + "\n")
   @env.exit(
     match result.verdict {
       Pass => 0

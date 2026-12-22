@@ -27,7 +27,18 @@ pub struct Report {
   verdict : Verdict
   // private fields
 }
+pub fn Report::lineage(Self) -> Array[SeriesRoute]
 pub fn Report::to_json(Self) -> @json.Json
+pub fn Report::with_lineage(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub struct SeriesRoute {
+  target : String?
+  input : String
+  baseline : String?
+  candidate : String?
+}
+pub impl @json.ToJson for SeriesRoute
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Verdict {

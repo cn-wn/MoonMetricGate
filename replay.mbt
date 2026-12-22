@@ -6,6 +6,7 @@ priv struct Series {
 
 ///|
 priv struct Replay {
+  destinations : Array[String?]
   groups : Map[String, Array[String]]
   emitted : Set[String]
   dropped : Int32
@@ -22,13 +23,14 @@ pub(all) enum Verdict {
 ///|
 pub struct Report {
   verdict : Verdict
-  priv data : Json
+  priv data : Map[String, Json]
+  priv routes : Array[SeriesRoute]
 }
 
 ///|
 /// A deterministic JSON report with observed counts and collision witnesses.
 pub fn Report::to_json(self : Report) -> Json {
-  self.data
+  Json::object(self.data.copy())
 }
 
 ///|
@@ -175,11 +177,16 @@ fn replay(
   let groups : Map[String, Array[String]] = Map([])
   let emitted : Set[String] = Set([])
   let mut dropped = 0
+  let destinations = []
   for entry in series {
     match apply(entry, rules) {
-      None => dropped += 1
+      None => {
+        dropped += 1
+        destinations.push(None)
+      }
       Some(output) => {
         let destination = series_key(output.name, output.labels)
+        destinations.push(Some(destination))
         emitted.insert(output.name)
         let original = series_key(entry.name, entry.labels)
         match groups.get(destination) {
@@ -189,7 +196,7 @@ fn replay(
       }
     }
   }
-  { groups, emitted, dropped, }
+  { groups, emitted, dropped, destinations, }
 }
 
 ///|
@@ -310,5 +317,6 @@ pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
     "over_budget": Json(over_budget),
   }
   add_budget_fields(data, plan.max_added_series, added.length(), over_added)
-  { verdict, data: Json::object(data), }
+  let routes = pair_routes(None, series, baseline, candidate)
+  { verdict, data, routes, }
 }

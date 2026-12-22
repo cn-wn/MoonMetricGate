@@ -38,6 +38,8 @@ Import `cn-wn/moonmetricgate` in a MoonBit module. `Plan::parse(text)` validates
 
 ## Compare multiple scrape targets
 
+Use `moon run cmd/check -- --lineage examples/budget.json capture.om` to list every input, including the dropped queue gauge. Put `--lineage` before the JSON plan or `--prometheus`. Each row identifies the target (null for a single capture), input and both final series. A null output means dropped. Label values appear in full. Library callers can use `report.lineage()` or `report.with_lineage()` for the extended JSON.
+
 ```sh
 moon run examples/exporter -- edge-a > edge-a.om
 moon run examples/exporter -- edge-b > edge-b.om

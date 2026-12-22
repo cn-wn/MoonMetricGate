@@ -73,6 +73,10 @@ async fn main {
   let capture = "_build/moonmetricgate-e2e-" + target + ".om"
   @fs.write_file(capture, exporter.stdout())
   let budget = check_demo(target, "examples/budget.json", capture, 0, "pass")
+  let detail = check_cli(target, ["--lineage", "examples/budget.json", capture], 0, "pass")
+  guard detail is { "lineage": [{ "input": String("demo_queue_depth"), "candidate": Null, .. }, _, _], .. } else {
+    fail("the dropped gauge must still have a source record")
+  }
   guard budget is { "candidate_series": Number(2, ..), .. } else {
     fail("budget example should retain two series")
   }

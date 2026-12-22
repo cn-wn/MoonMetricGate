@@ -67,6 +67,7 @@ pub fn evaluate_targets(
   let candidate = FleetReplay::new()
   let originals : Set[String] = Set([])
   let targets : Array[Json] = []
+  let routes = []
   let target_counts : Map[String, Int32] = Map([])
   let mut previous = ""
   let mut total_units = 0
@@ -107,6 +108,7 @@ pub fn evaluate_targets(
     }
     baseline.add_target(target, before)
     candidate.add_target(target, after)
+    routes.append(pair_routes(Some(target), input, before, after))
     if plan.target_series_limits.contains(target) {
       target_counts[target] = after.groups.length()
     }
@@ -196,5 +198,5 @@ pub fn evaluate_targets(
   if !budgets.is_empty() {
     data["target_budgets"] = Json(budgets)
   }
-  { verdict, data: Json::object(data), }
+  { verdict, data, routes, }
 }
