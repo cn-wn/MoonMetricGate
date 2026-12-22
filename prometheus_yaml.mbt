@@ -153,6 +153,15 @@ fn read_prometheus_pipeline(
     )
   }
   let mut selected = None
+  let limits = Map([])
+  if reader.documents[0] is { "global": global, .. } {
+    match global {
+      Object(fields) =>
+        load_scrape_limits(limits, fields, side + ".global", true)
+      Null => ()
+      _ => reject(side + ".global", "expected global settings")
+    }
+  }
   let mut honor = false
   let mut rule_path = ""
   for index, config in configs {
@@ -165,6 +174,7 @@ fn read_prometheus_pipeline(
         reject(path + ".job_name", "duplicate selected scrape job")
       }
       if config is Object(fields) {
+        load_scrape_limits(limits, fields, path, true)
         honor = match fields.get("honor_labels") {
           None | Some(Null) => false
           Some(String(text)) =>
@@ -227,7 +237,7 @@ fn read_prometheus_pipeline(
         rule_path, "expected a sequence of at most 64 metric relabeling rules",
       )
   }
-  { rules, honor, }
+  { rules, honor, limits, }
 }
 
 ///|

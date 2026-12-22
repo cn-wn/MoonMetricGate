@@ -6,6 +6,7 @@ priv struct Series {
 
 ///|
 priv struct Replay {
+  stats : ScrapeStats
   destinations : Array[String?]
   emitted : Set[String]
   dropped : Int32
@@ -206,6 +207,7 @@ fn replay(
   let emitted : Set[String] = Set([])
   let mut dropped = 0
   let destinations = []
+  let stats = ScrapeStats::new(pipeline.limits)
   for entry in series {
     match apply(entry, pipeline, attached, trace, target) {
       None => {
@@ -214,12 +216,15 @@ fn replay(
       }
       Some(output) => {
         let destination = series_key(output.name, output.labels)
+        if !pipeline.limits.is_empty() {
+          stats.observe(output, destination)
+        }
         destinations.push(Some(destination))
         emitted.insert(output.name)
       }
     }
   }
-  { emitted, dropped, destinations, }
+  { emitted, dropped, destinations, stats, }
 }
 
 ///|
@@ -304,5 +309,16 @@ pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
   }
   let routes = pair_routes(None, series, baseline, candidate)
   add_trace(data, before, after)
-  finish_report(plan, data, routes, !missing.is_empty(), !unobserved.is_empty())
+  let checks : Array[Json] = []
+  let failed = check_scrape(checks, None, baseline, candidate)
+  if !checks.is_empty() {
+    data["scrape_checks"] = Json(checks)
+  }
+  finish_report(
+    plan,
+    data,
+    routes,
+    failed || !missing.is_empty(),
+    !unobserved.is_empty(),
+  )
 }

@@ -148,6 +148,27 @@ The command selects the `orders` job in both files and replays its ordered `metr
 
 Library callers can use `Plan::from_prometheus_yaml(policy, baseline, candidate, job~)` and pass the plan to either evaluator. The importer reads one YAML document per file and selects one matching job under inline `scrape_configs`. A missing or null `metric_relabel_configs` is an empty rule sequence. An omitted rule action defaults to `replace`. Scalar text keeps its spelling, including unquoted numbers used as regexes. Supported rule fields and limits match JSON replay. The importer rejects duplicate mappings or jobs, recursive aliases and merge keys. Target relabeling and scrape jobs sourced through `scrape_config_files` are outside the import scope.
 
+## Predict failed scrapes
+
+After generating `capture.om`, run the following command. The three samples fit the series budget but exceed the candidate's inherited two-sample limit. Expect exit 1 and a failed candidate entry under `scrape_checks`.
+
+```sh
+moon run cmd/check -- --prometheus examples/prometheus/policy.json examples/prometheus/baseline.yml examples/prometheus/limited.yml orders capture.om
+```
+
+| Prometheus setting | Measured separately for each target after all metric rules |
+| --- | --- |
+| `sample_limit` | Retained samples before deduplication |
+| `label_limit` | Largest number of nonempty labels on a sample, including `__name__` |
+| `label_name_length_limit` | Longest label name in UTF-8 bytes, including `__name__` |
+| `label_value_length_limit` | Longest label value in UTF-8 bytes, including the metric name |
+
+The selected YAML job inherits missing or zero settings from `global`. A positive job value overrides that default. JSON plans can set `"baseline_scrape_limits": {"sample_limit": 3}` and `"candidate_scrape_limits": {"sample_limit": 2}` directly. Use unsigned decimal integers through 2,147,483,647 without leading zeros. An effective zero disables the limit. Equality passes.
+
+Each enabled side reports observed maxima, with an example output for each exceeded label limit. A candidate breach predicts failure of the entire target scrape and blocks release. A baseline breach alone does not block a repair. Counts, lineage and collisions describe proposed outputs before scrape rejection. Provide complete target labels for accurate results. Other Prometheus settings such as body size and native histogram limits are outside this simulation.
+
+Behavior references include the upstream [scrape implementation](https://github.com/prometheus/prometheus/blob/main/scrape/scrape.go), [configuration defaults](https://github.com/prometheus/prometheus/blob/main/config/config.go) and [relabel actions](https://github.com/prometheus/prometheus/blob/main/model/relabel/relabel.go) (Apache-2.0).
+
 ## Sources and license
 
 The generated case tables use fields 12 and 13 of [UnicodeData 16.0.0](https://www.unicode.org/Public/16.0.0/ucd/UnicodeData.txt) under the [Unicode License v3](UNICODE-LICENSE.txt). Save that file as `_build/UnicodeData.txt` (SHA-256 `ff58e5823bd095166564a006e47d111130813dcf8bf234ef79fa51a870edb48f`) and run `moon run tools/generate_case.mbtx` followed by `moon fmt` to regenerate `case_data.mbt`. Results can differ from Go versions using another Unicode release.

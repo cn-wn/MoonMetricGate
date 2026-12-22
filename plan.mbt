@@ -371,7 +371,7 @@ pub fn Plan::parse(text : String) -> Plan raise GateError {
     [
       "version", "baseline", "candidate", "required_metrics", "max_series", "max_added_series",
       "target_series_limits", "max_reassigned_series", "target_labels", "baseline_honor_labels",
-      "candidate_honor_labels",
+      "candidate_honor_labels", "baseline_scrape_limits", "candidate_scrape_limits",
     ],
     "$",
   )

@@ -118,6 +118,14 @@ async fn main {
     "orders", capture,
   ], 1, "block")
   assert_eq(from_yaml.stringify(), rewritten.stringify())
+  let limited = check_cli(target, [
+    "--prometheus", "examples/prometheus/policy.json",
+    "examples/prometheus/baseline.yml", "examples/prometheus/limited.yml",
+    "orders", capture,
+  ], 1, "block")
+  guard limited is {"over_budget":False, "scrape_checks":[{"failed":True,"samples":Number(3,..),..}],..} else {
+    fail("global sample limit should fail a scrape within the series budget")
+  }
   let equal = check_demo(target, "examples/equality-filter.json", capture, 0, "pass")
   guard equal is { "candidate_series": Number(1, ..), "candidate_dropped": Number(2, ..), "added": [], .. } else {
     fail("equality demo should retain only the successful request series")

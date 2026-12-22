@@ -47,6 +47,8 @@ pub fn evaluate_targets(
   let candidate = FleetReplay::new()
   let originals : Set[String] = Set([])
   let targets : Array[Json] = []
+  let checks : Array[Json] = []
+  let mut failed = false
   let routes = []
   let target_counts : Map[String, Int32] = Map([])
   let mut previous = ""
@@ -99,6 +101,9 @@ pub fn evaluate_targets(
         raise InvalidInput(path + "." + location, message)
     }
     baseline.add_target(before)
+    if check_scrape(checks, Some(target), before, after) {
+      failed = true
+    }
     candidate.add_target(after)
     routes.append(pair_routes(Some(target), input, before, after))
     let count = after.count()
@@ -149,7 +154,7 @@ pub fn evaluate_targets(
       "status": Json(status),
     })
   }
-  let blocked = !missing.is_empty() || over_target_budget
+  let blocked = failed || !missing.is_empty() || over_target_budget
   let data : Map[String, Json] = {
     "version": Json(1),
     "scope": Json("targets"),
@@ -164,6 +169,9 @@ pub fn evaluate_targets(
     data["target_budgets"] = Json(budgets)
   }
   add_trace(data, old_trace, new_trace)
+  if !checks.is_empty() {
+    data["scrape_checks"] = Json(checks)
+  }
   if !plan.target_labels.is_empty() {
     data["target_label_merge"] = {
       "baseline_honor_labels": Json(plan.baseline.honor),
