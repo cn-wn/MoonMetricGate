@@ -23,6 +23,7 @@ priv struct SourceLabels {
 ///|
 /// Baseline and candidate rules applied independently to the same capture.
 pub struct Plan {
+  priv tracing : Bool
   priv baseline : Array[Rule]
   priv candidate : Array[Rule]
   priv required : Array[String]
@@ -354,6 +355,7 @@ pub fn Plan::parse(text : String) -> Plan raise GateError {
   let (required, max_series) = read_policy(fields)
   {
     baseline: read_rules(fields.get("baseline"), "$.baseline"),
+    tracing: false,
     candidate: read_rules(fields.get("candidate"), "$.candidate"),
     required,
     max_series,

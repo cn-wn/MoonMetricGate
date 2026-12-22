@@ -131,38 +131,36 @@ fn source_value(
 }
 
 ///|
-fn apply(series : Series, rules : Array[Rule]) -> Series? raise GateError {
+fn apply_rule(series : Series, rule : Rule) -> Series? raise GateError {
   let mut labels = series.labels
   let mut name = series.name
-  for rule in rules {
-    match rule {
-      Keep(source, matcher) =>
-        if matcher.execute(source_value(name, labels, source)) is None {
-          return None
-        }
-      Drop(source, matcher) =>
-        if matcher.execute(source_value(name, labels, source)) is Some(_) {
-          return None
-        }
-      LabelDrop(matcher) =>
-        labels = labels.filter(label => matcher.execute(label.name) is None)
-      LabelKeep(matcher) =>
-        labels = labels.filter(label => matcher.execute(label.name) is Some(_))
-      Replace(replacement) => {
-        let updated = replacement.apply(name, labels)
-        name = updated.name
-        labels = updated.labels
+  match rule {
+    Keep(source, matcher) =>
+      if matcher.execute(source_value(name, labels, source)) is None {
+        return None
       }
-      HashMod(source, target, modulus) => {
-        let shard = hash_shard(source_value(name, labels, source), modulus)
-        labels = set_label(labels, target, shard)
+    Drop(source, matcher) =>
+      if matcher.execute(source_value(name, labels, source)) is Some(_) {
+        return None
       }
-      EqualFilter(source, target, keep) => {
-        let equal = source_value(name, labels, source) ==
-          label_value(name, labels, target)
-        if equal != keep {
-          return None
-        }
+    LabelDrop(matcher) =>
+      labels = labels.filter(label => matcher.execute(label.name) is None)
+    LabelKeep(matcher) =>
+      labels = labels.filter(label => matcher.execute(label.name) is Some(_))
+    Replace(replacement) => {
+      let updated = replacement.apply(name, labels)
+      name = updated.name
+      labels = updated.labels
+    }
+    HashMod(source, target, modulus) => {
+      let shard = hash_shard(source_value(name, labels, source), modulus)
+      labels = set_label(labels, target, shard)
+    }
+    EqualFilter(source, target, keep) => {
+      let equal = source_value(name, labels, source) ==
+        label_value(name, labels, target)
+      if equal != keep {
+        return None
       }
     }
   }
@@ -170,16 +168,37 @@ fn apply(series : Series, rules : Array[Rule]) -> Series? raise GateError {
 }
 
 ///|
+fn apply(
+  series : Series,
+  rules : Array[Rule],
+  trace : Trace?,
+  target : String?,
+) -> Series? raise GateError {
+  let mut current = series
+  for index, rule in rules {
+    let next = apply_rule(current, rule)
+    if trace is Some(log) {
+      log.record(index, target, series, current, next)
+    }
+    guard next is Some(output) else { return None }
+    current = output
+  }
+  Some(current)
+}
+
+///|
 fn replay(
   series : Array[Series],
   rules : Array[Rule],
+  trace : Trace?,
+  target : String?,
 ) -> Replay raise GateError {
   let groups : Map[String, Array[String]] = Map([])
   let emitted : Set[String] = Set([])
   let mut dropped = 0
   let destinations = []
   for entry in series {
-    match apply(entry, rules) {
+    match apply(entry, rules, trace, target) {
       None => {
         dropped += 1
         destinations.push(None)
@@ -273,8 +292,10 @@ pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
   for entry in series {
     originals.insert(entry.name)
   }
-  let baseline = replay(series, plan.baseline)
-  let candidate = replay(series, plan.candidate)
+  let before = Trace::start(plan.tracing, plan.baseline)
+  let after = Trace::start(plan.tracing, plan.candidate)
+  let baseline = replay(series, plan.baseline, before, None)
+  let candidate = replay(series, plan.candidate, after, None)
   let old_keys = baseline.groups.keys().collect()
   old_keys.sort()
   let new_keys = candidate.groups.keys().collect()
@@ -312,5 +333,6 @@ pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
   }
   add_budget_fields(data, plan.max_added_series, added.length(), over_added)
   let routes = pair_routes(None, series, baseline, candidate)
+  add_trace(data, before, after)
   finish_report(plan, data, routes, blocked, !unobserved.is_empty())
 }

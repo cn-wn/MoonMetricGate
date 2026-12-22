@@ -36,9 +36,15 @@ On PowerShell 7 these commands also produce a UTF-8 capture. The CLI writes a JS
 
 Import `cn-wn/moonmetricgate` in a MoonBit module. `Plan::parse(text)` validates the versioned JSON plan. `evaluate(plan, capture)` returns a `Report` with a typed `verdict` and `to_json()`. Invalid input raises `GateError` with a location and message. The root library supports Wasm, Wasm-GC, JavaScript and native. The file CLI targets Wasm and native.
 
-## Compare multiple scrape targets
+## Inspect individual sources and rules
 
 Use `moon run cmd/check -- --lineage examples/budget.json capture.om` to list every input, including the dropped queue gauge. Put `--lineage` before the JSON plan or `--prometheus`. Each row identifies the target (null for a single capture), input and both final series. A null output means dropped. Label values appear in full. Library callers can use `report.lineage()` or `report.with_lineage()` for the extended JSON.
+
+Run `moon run cmd/check -- --trace examples/collision.json capture.om` for lineage plus the rule history. The first candidate rule merges two status series. In the library, evaluate `plan.with_trace()` and inspect `report.to_json()`. Each side lists zero-based rule indexes, counts of reached, changed and dropped inputs, and each before/after identity. Dropped inputs never reach later rules. `merged_outputs` lists intermediate identities reached from distinct preceding identities at that step, even if later dropped. Only final outputs affect collision policy.
+
+Tracing is optional and includes intermediate label values. It rejects more than 20,000 events or 4,194,304 UTF-16 code units of target, input, before and after text per side across all targets. Retry with a smaller capture or omit tracing to run the normal gate.
+
+## Compare multiple scrape targets
 
 ```sh
 moon run examples/exporter -- edge-a > edge-a.om

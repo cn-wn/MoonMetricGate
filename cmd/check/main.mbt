@@ -23,9 +23,11 @@ async fn read_text(path : String, max_bytes : Int32) -> String {
 
 ///|
 async fn run_captures(
-  plan : @gate.Plan,
+  config : @gate.Plan,
   args : ArrayView[String],
+  trace : Bool,
 ) -> @gate.Report {
+  let plan = if trace { config.with_trace() } else { config }
   match args {
     ["--targets", .. files] => {
       if files.length() == 0 || files.length() > 64 || files.length() % 2 != 0 {
@@ -57,7 +59,7 @@ async fn run_captures(
 }
 
 ///|
-async fn run(args : Array[String]) -> @gate.Report {
+async fn run(args : Array[String], trace : Bool) -> @gate.Report {
   match args {
     [
       _,
@@ -74,10 +76,15 @@ async fn run(args : Array[String]) -> @gate.Report {
       run_captures(
         @gate.Plan::from_prometheus_yaml(policy, baseline, candidate, job~),
         captures,
+        trace,
       )
     }
     [_, plan_path, .. captures] if plan_path != "--prometheus" =>
-      run_captures(@gate.Plan::parse(read_text(plan_path, 393216)), captures)
+      run_captures(
+        @gate.Plan::parse(read_text(plan_path, 393216)),
+        captures,
+        trace,
+      )
     _ =>
       raise FileError(
         "arguments", "usage: moonmetricgate PLAN.json CAPTURES or --prometheus POLICY.json BASELINE.yml CANDIDATE.yml JOB CAPTURES",
@@ -98,14 +105,16 @@ async fn main {
         #|  moonmetricgate --prometheus POLICY.json BASELINE.yml CANDIDATE.yml JOB CAPTURES
         #|
         #|Prefix either mode with --lineage to include every source and both outputs.
+        #|Use --trace instead to add every executed rule and intermediate identity.
         #|Exit codes: 0 pass, 1 blocked, 2 invalid input, 3 insufficient evidence.
         #|
       ),
     )
     return
   }
-  let detailed = args is [_, "--lineage", ..]
-  let result = run(if detailed { args[1:].to_owned() } else { args }) catch {
+  let trace = args is [_, "--trace", ..]
+  let detailed = trace || args is [_, "--lineage", ..]
+  let result = run(if detailed { args[1:].to_owned() } else { args }, trace) catch {
     @gate.InvalidInput(location, message) | FileError(location, message) => {
       let data : Json = { "location": Json(location), "error": Json(message) }
       @stdio.stderr.write(data.stringify() + "\n")

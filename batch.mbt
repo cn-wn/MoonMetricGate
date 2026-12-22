@@ -64,6 +64,8 @@ pub fn evaluate_targets(
   let ordered = captures.copy()
   ordered.sort_by((a, b) => a.0.compare(b.0))
   let baseline = FleetReplay::new()
+  let old_trace = Trace::start(plan.tracing, plan.baseline)
+  let new_trace = Trace::start(plan.tracing, plan.candidate)
   let candidate = FleetReplay::new()
   let originals : Set[String] = Set([])
   let targets : Array[Json] = []
@@ -100,8 +102,8 @@ pub fn evaluate_targets(
       originals.insert(series.name)
     }
     let (before, after) = (
-      replay(input, plan.baseline),
-      replay(input, plan.candidate),
+      replay(input, plan.baseline, old_trace, Some(target)),
+      replay(input, plan.candidate, new_trace, Some(target)),
     ) catch {
       InvalidInput(location, message) =>
         raise InvalidInput(path + "." + location, message)
@@ -191,6 +193,7 @@ pub fn evaluate_targets(
   if !budgets.is_empty() {
     data["target_budgets"] = Json(budgets)
   }
+  add_trace(data, old_trace, new_trace)
   finish_report(
     plan,
     data,

@@ -81,6 +81,10 @@ async fn main {
     fail("budget example should retain two series")
   }
   let collision = check_demo(target, "examples/collision.json", capture, 1, "block")
+  let traced = check_cli(target, ["--trace", "examples/collision.json", capture], 1, "block")
+  guard traced is { "trace": { "candidate": [{ "action": String("labeldrop"), "merged_outputs": [_], .. }], .. }, "lineage": [_, _, _], .. } else {
+    fail("expected label removal to explain the collision")
+  }
   guard collision is { "candidate_collisions": [_], .. } else {
     fail("collision example should report one collision")
   }

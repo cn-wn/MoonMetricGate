@@ -234,6 +234,7 @@ pub fn Plan::from_prometheus_yaml(
   let (required, max_series) = read_policy(fields)
   {
     baseline: read_prometheus_rules(baseline, "baseline", job),
+    tracing: false,
     candidate: read_prometheus_rules(candidate, "candidate", job),
     required,
     max_series,
