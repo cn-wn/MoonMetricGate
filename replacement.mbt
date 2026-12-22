@@ -9,7 +9,8 @@ priv enum ReplacementPart {
 priv struct Replacement {
   source : SourceLabels
   matcher : @string.Regex
-  target : String
+  target : Array[ReplacementPart]
+  target_path : String
   parts : Array[ReplacementPart]
   location : String
 }
@@ -115,18 +116,33 @@ fn read_replacement(
     ],
     path,
   )
-  guard fields.get("target_label") is Some(String(target)) &&
-    valid_name(target, metric=false) &&
-    (target == "__name__" || !target.has_prefix("__")) else {
+  let target_path = path + ".target_label"
+  guard fields.get("target_label") is Some(String(template)) &&
+    template.length() <= 1024 else {
     raise InvalidInput(
-      path + ".target_label",
-      "expected a fixed ordinary label name or __name__",
+      target_path, "expected a label template up to 1024 UTF-16 code units",
     )
+  }
+  let target = read_parts(template, target_path)
+  if !template.contains("$") {
+    check_destination(template, target_path)
+  }
+  for index, part in target {
+    if part is Text(text) {
+      for offset, c in text {
+        if !(ascii_letter(c) ||
+          c == '_' ||
+          (digit(c) && (index > 0 || offset > 0))) {
+          reject(target_path, "invalid literal in target label template")
+        }
+      }
+    }
   }
   {
     source: read_sources(fields, path),
     matcher: read_matcher(fields, path),
     target,
+    target_path,
     parts: replacement_parts(fields, location),
     location,
   }
@@ -158,8 +174,10 @@ fn Replacement::apply(
   guard self.matcher.execute(input) is Some(matched) else {
     return { name, labels, }
   }
+  let target = expand_parts(self.target, matched, self.target_path)
+  check_destination(target, self.target_path)
   let value = expand_parts(self.parts, matched, self.location)
-  write_label({ name, labels, }, self.target, value, self.location)
+  write_label({ name, labels, }, target, value, self.location)
 }
 
 ///|

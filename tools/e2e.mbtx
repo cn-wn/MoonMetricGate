@@ -100,6 +100,11 @@ async fn main {
     fail("regex demo should keep only the successful requests")
   }
   let rewritten = check_demo(target, "examples/regex-replace.json", capture, 1, "block")
+  let dynamic = check_demo(target, "examples/dynamic.json", capture, 0, "pass")
+  guard dynamic is { "added": [String(a), String(b)], "candidate_series": Number(3, ..), .. } &&
+    a.contains("http_200=") && b.contains("http_503=") else {
+    fail("expected distinct destinations after removing the source label")
+  }
   guard rewritten is { "candidate_collisions": [{ "inputs": [_, _], .. }], .. } else {
     fail("regex rewrite should report a collision between both request series")
   }

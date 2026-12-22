@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "baseline": [],
+  "candidate": [
+    {"action":"replace","source_labels":["status","route"],"regex":"(?P<code>[0-9]{3});(.+)","target_label":"http_$code","replacement":"$2"},
+    {"action":"labeldrop","regex":"status"}
+  ],
+  "required_metrics": ["demo_http_requests_total"],
+  "max_series": 3
+}
