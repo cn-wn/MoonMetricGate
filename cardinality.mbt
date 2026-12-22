@@ -15,6 +15,7 @@ fn read_cardinality(fields : Map[String, Json]) -> Bool raise GateError {
 
 ///|
 priv struct Inventory {
+  evidence : Map[String, Array[Evidence]]
   budgeted : Map[String, Set[String]]
   enabled : Bool
   seen : Set[String]
@@ -38,6 +39,7 @@ fn Analysis::new(plan : Plan) -> Analysis {
     }
     {
       budgeted,
+      evidence: selector_index(plan.selectors),
       enabled: plan.cardinality,
       seen: Set([]),
       metrics: Map([]),

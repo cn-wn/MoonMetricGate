@@ -102,14 +102,16 @@ fn finish_report(
     plan.metric_limits,
     data,
   )
+  let (lost, unseen) = analysis.check_selectors(data)
   let (verdict, status) = if blocked ||
+    lost ||
     metric_block ||
     over ||
     over_budget ||
     over_added ||
     !new_collisions.is_empty() {
     (Block, "block")
-  } else if insufficient || metric_unseen {
+  } else if insufficient || metric_unseen || unseen {
     (Inconclusive, "inconclusive")
   } else {
     (Pass, "pass")

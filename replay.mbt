@@ -180,11 +180,13 @@ fn apply_rule(series : Series, rule : Rule) -> Series? raise GateError {
 fn apply(
   series : Series,
   pipeline : Pipeline,
+  inventory : Inventory,
   attached : Array[@om.Label],
   trace : Trace?,
   target : String?,
 ) -> Series? raise GateError {
   let mut current = merge_target_labels(series, attached, pipeline.honor)
+  inventory.observe_selector(current, target, None)
   for index, rule in pipeline.rules {
     let next = apply_rule(current, rule)
     if trace is Some(log) {
@@ -210,7 +212,7 @@ fn replay(
   let destinations = []
   let stats = ScrapeStats::new(pipeline.limits)
   for entry in series {
-    match apply(entry, pipeline, attached, trace, target) {
+    match apply(entry, pipeline, inventory, attached, trace, target) {
       None => {
         dropped += 1
         destinations.push(None)
@@ -218,6 +220,7 @@ fn replay(
       Some(output) => {
         let destination = series_key(output.name, output.labels)
         inventory.record(destination, output)
+        inventory.observe_selector(output, target, Some(destination))
         if !pipeline.limits.is_empty() {
           stats.observe(output, destination)
         }
@@ -276,6 +279,11 @@ fn add_budget_fields(
 /// Replay both policies across one pre-relabel scrape and evaluate the candidate.
 pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
   plan.check_label_context([])
+  if plan.selectors.any(s => s.target is Some(_)) {
+    reject(
+      "$.required_series", "use named captures to check target-specific selectors",
+    )
+  }
   for limit in plan.metric_limits {
     check_single_limit(limit.total, limit.path + ".max_series")
     if limit.added is Some(n) {

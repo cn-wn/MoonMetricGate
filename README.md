@@ -133,6 +133,14 @@ Run `moon run cmd/check -- examples/metric-budget.json capture.om`. Both version
 
 In either policy format, `metric_limits` maps up to 256 exact final sample names to a required `max_series` and optional `max_added_series`. The same bounds as global budgets apply. Each budget counts unique outputs across the supplied targets. Added identities are checked independently of removals. A name absent from input and both outputs yields insufficient evidence unless another check blocks. A metric observed and then fully filtered counts as zero. Use required metrics for presence checks.
 
+## Protect dashboard and alert inputs
+
+Run `moon run cmd/check -- examples/required-series.json capture.om`. HTTP 200 survives, so the metric still exists. Removing the only 5xx series for `/orders` blocks the change.
+
+Use `required_series` in a JSON plan or YAML policy. Each of up to 128 selectors requires an exact `metric` and at least one condition or named `target`. Combine up to 16 exact `labels` and anchored `regex` conditions on different labels. All must match one series. Missing labels read as empty strings. A target restriction requires named captures. This is a presence check without PromQL evaluation.
+
+`series_checks` follows policy order and shows one matching identity per version when available. If the candidate has no match, evidence before metric rules (after target label merging) or in the baseline output makes the loss a block. Otherwise the selector is unobserved, producing exit 3 unless another check blocks.
+
 ## Set an added-series budget
 
 The optional JSON policy field `max_added_series` limits unique candidate output identities absent from the baseline output. Removed identities do not offset additions. This works for a single capture or across the batch union and can be set with either input format. Run `moon run cmd/check -- examples/added-budget.json capture.om` to see a rename exceed a zero-addition budget while both versions emit three series.

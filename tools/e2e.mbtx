@@ -104,6 +104,10 @@ async fn main {
     fail("collision example should report one collision")
   }
   let required = check_demo(target, "examples/required.json", capture, 1, "block")
+  let series = check_demo(target, "examples/required-series.json", capture, 1, "block")
+  guard series is {"missing_required":[],"series_checks":[{"status":String("missing"),..}],..} else {
+    fail("the required error series should be missing even when requests remain")
+  }
   guard required is { "missing_required": [String("demo_queue_depth")], .. } else {
     fail("required example should report the missing gauge")
   }
