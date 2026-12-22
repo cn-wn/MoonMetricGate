@@ -276,6 +276,12 @@ fn add_budget_fields(
 /// Replay both policies across one pre-relabel scrape and evaluate the candidate.
 pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
   plan.check_label_context([])
+  for limit in plan.metric_limits {
+    check_single_limit(limit.total, limit.path + ".max_series")
+    if limit.added is Some(n) {
+      check_single_limit(n, limit.path + ".max_added_series")
+    }
+  }
   check_single_limit(plan.max_series, "$.max_series")
   check_single_limit(plan.max_reassigned_series, "$.max_reassigned_series")
   if plan.max_added_series is Some(limit) {
@@ -287,13 +293,12 @@ pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
     )
   }
   let series = read_capture(capture)
-  let originals : Set[String] = Set([])
+  let analysis = Analysis::new(plan)
   for entry in series {
-    originals.insert(entry.name)
+    analysis.originals.insert(entry.name)
   }
   let before = Trace::start(plan.tracing, plan.baseline.rules)
   let after = Trace::start(plan.tracing, plan.candidate.rules)
-  let analysis = Analysis::new(plan)
   let baseline = replay(series, plan.baseline, analysis.old, before, None, [])
   let candidate = replay(
     series,
@@ -305,7 +310,7 @@ pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
   )
   let (missing, unobserved) = required_evidence(
     plan.required,
-    originals,
+    analysis.originals,
     baseline.emitted,
     candidate.emitted,
   )

@@ -98,13 +98,18 @@ fn finish_report(
   data["reassigned_series"] = Json(transfers.length())
   data["max_reassigned_series"] = Json(plan.max_reassigned_series)
   data["over_reassignment_budget"] = Json(over)
+  let (metric_block, metric_unseen) = analysis.metric_budgets(
+    plan.metric_limits,
+    data,
+  )
   let (verdict, status) = if blocked ||
+    metric_block ||
     over ||
     over_budget ||
     over_added ||
     !new_collisions.is_empty() {
     (Block, "block")
-  } else if insufficient {
+  } else if insufficient || metric_unseen {
     (Inconclusive, "inconclusive")
   } else {
     (Pass, "pass")

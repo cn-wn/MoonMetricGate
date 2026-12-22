@@ -127,6 +127,12 @@ Run `moon run cmd/check -- examples/cardinality.json capture.om`. Keeping both H
 
 Enable `analyze_cardinality` in either policy format or call `plan.with_cardinality()`. For each sample name and each label, the report counts distinct nonempty values, series carrying the label, and distinct identities left if only that label were removed. `would_merge` is the loss in unique series, and `merge_delta` compares this loss with the baseline. Counts use the fleet union. Missing labels participate in projection. These estimates overlap, cannot be summed and do not authorize removal. Analysis rejects over 250,000 nonempty labels across distinct outputs per side. It does not alter the gate decision.
 
+## Set budgets for individual metrics
+
+Run `moon run cmd/check -- examples/metric-budget.json capture.om`. Both versions keep two series overall. The candidate removes the queue and brings back HTTP 503. Requests exceed their own limit and block release (exit 1).
+
+In either policy format, `metric_limits` maps up to 256 exact final sample names to a required `max_series` and optional `max_added_series`. The same bounds as global budgets apply. Each budget counts unique outputs across the supplied targets. Added identities are checked independently of removals. A name absent from input and both outputs yields insufficient evidence unless another check blocks. A metric observed and then fully filtered counts as zero. Use required metrics for presence checks.
+
 ## Set an added-series budget
 
 The optional JSON policy field `max_added_series` limits unique candidate output identities absent from the baseline output. Removed identities do not offset additions. This works for a single capture or across the batch union and can be set with either input format. Run `moon run cmd/check -- examples/added-budget.json capture.om` to see a rename exceed a zero-addition budget while both versions emit three series.

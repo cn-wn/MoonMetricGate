@@ -257,7 +257,7 @@ pub fn Plan::from_prometheus_yaml(
     fields,
     [
       "version", "required_metrics", "max_series", "max_added_series", "target_series_limits",
-      "max_reassigned_series", "target_labels", "analyze_cardinality",
+      "max_reassigned_series", "target_labels", "analyze_cardinality", "metric_limits",
     ],
     "$",
   )
@@ -265,6 +265,7 @@ pub fn Plan::from_prometheus_yaml(
   {
     baseline: read_prometheus_pipeline(baseline, "baseline", job),
     cardinality: read_cardinality(fields),
+    metric_limits: read_metric_limits(fields),
     target_labels: read_target_labels(fields),
     tracing: false,
     candidate: read_prometheus_pipeline(candidate, "candidate", job),

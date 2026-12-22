@@ -26,6 +26,7 @@ priv struct SourceLabels {
 /// Baseline and candidate rules applied independently to the same capture.
 pub struct Plan {
   priv cardinality : Bool
+  priv metric_limits : Array[MetricLimit]
   priv tracing : Bool
   priv baseline : Pipeline
   priv candidate : Pipeline
@@ -373,7 +374,7 @@ pub fn Plan::parse(text : String) -> Plan raise GateError {
       "version", "baseline", "candidate", "required_metrics", "max_series", "max_added_series",
       "target_series_limits", "max_reassigned_series", "target_labels", "baseline_honor_labels",
       "candidate_honor_labels", "baseline_scrape_limits", "candidate_scrape_limits",
-      "analyze_cardinality",
+      "analyze_cardinality", "metric_limits",
     ],
     "$",
   )
@@ -381,6 +382,7 @@ pub fn Plan::parse(text : String) -> Plan raise GateError {
   {
     baseline: read_pipeline(fields, "baseline"),
     cardinality: read_cardinality(fields),
+    metric_limits: read_metric_limits(fields),
     target_labels: read_target_labels(fields),
     tracing: false,
     candidate: read_pipeline(fields, "candidate"),

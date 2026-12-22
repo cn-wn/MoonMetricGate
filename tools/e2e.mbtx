@@ -76,6 +76,10 @@ async fn main {
   let capture = "_build/moonmetricgate-e2e-" + target + ".om"
   @fs.write_file(capture, exporter.stdout())
   let budget = check_demo(target, "examples/budget.json", capture, 0, "pass")
+  let metric = check_demo(target, "examples/metric-budget.json", capture, 1, "block")
+  guard metric is {"over_budget":False,"metric_budgets":[{"over_budget":True,"over_added_budget":True,..}],..} else {
+    fail("request series should exceed both metric limits")
+  }
   let dimensions = check_demo(target, "examples/cardinality.json", capture, 0, "pass")
   guard dimensions is {"cardinality":Array(metrics),..} && metrics.any(m => m is {"metric":String("demo_http_requests_total"),"labels":Array(labels),..} && labels.any(l => l is {"label":String("status"),"merge_delta":Number(1,..),..})) else {
     fail("status should account for the extra request series")

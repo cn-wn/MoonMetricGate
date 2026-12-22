@@ -15,6 +15,7 @@ fn read_cardinality(fields : Map[String, Json]) -> Bool raise GateError {
 
 ///|
 priv struct Inventory {
+  budgeted : Map[String, Set[String]]
   enabled : Bool
   seen : Set[String]
   metrics : Map[String, Array[Series]]
@@ -23,6 +24,7 @@ priv struct Inventory {
 
 ///|
 priv struct Analysis {
+  originals : Set[String]
   old : Inventory
   current : Inventory
 }
@@ -30,14 +32,19 @@ priv struct Analysis {
 ///|
 fn Analysis::new(plan : Plan) -> Analysis {
   fn inventory() -> Inventory {
+    let budgeted = Map([])
+    for limit in plan.metric_limits {
+      budgeted[limit.name] = Set([])
+    }
     {
+      budgeted,
       enabled: plan.cardinality,
       seen: Set([]),
       metrics: Map([]),
       remaining: 250000,
     }
   }
-  { old: inventory(), current: inventory(), }
+  { old: inventory(), current: inventory(), originals: Set([]), }
 }
 
 ///|
@@ -46,6 +53,9 @@ fn Inventory::record(
   key : String,
   output : Series,
 ) -> Unit raise GateError {
+  if self.budgeted.get(output.name) is Some(keys) {
+    keys.insert(key)
+  }
   if !self.enabled || self.seen.contains(key) {
     return
   }

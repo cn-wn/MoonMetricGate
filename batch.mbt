@@ -46,7 +46,6 @@ pub fn evaluate_targets(
   let old_trace = Trace::start(plan.tracing, plan.baseline.rules)
   let new_trace = Trace::start(plan.tracing, plan.candidate.rules)
   let candidate = FleetReplay::new()
-  let originals : Set[String] = Set([])
   let targets : Array[Json] = []
   let checks : Array[Json] = []
   let mut failed = false
@@ -81,7 +80,7 @@ pub fn evaluate_targets(
       reject("targets", "combined captures exceed 100000 series")
     }
     for series in input {
-      originals.insert(series.name)
+      analysis.originals.insert(series.name)
     }
     let attached = plan.target_labels.get(target).unwrap_or([])
     for label in attached {
@@ -136,7 +135,7 @@ pub fn evaluate_targets(
   }
   let (missing, unobserved) = required_evidence(
     plan.required,
-    originals,
+    analysis.originals,
     baseline.emitted,
     candidate.emitted,
   )

@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "baseline": [{"action":"drop","source_labels":["status"],"regex":"503"}],
+  "candidate": [{"action":"drop","source_labels":["__name__"],"regex":"demo_queue_depth"}],
+  "required_metrics": [],
+  "max_series": 2,
+  "metric_limits": {"demo_http_requests_total":{"max_series":1,"max_added_series":0}}
+}
