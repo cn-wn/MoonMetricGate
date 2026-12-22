@@ -9,12 +9,20 @@ pub struct SeriesRoute {
 }
 
 ///|
+fn optional_text(value : String?) -> Json {
+  match value {
+    Some(text) => Json(text)
+    None => Json::null()
+  }
+}
+
+///|
 pub impl ToJson for SeriesRoute with fn to_json(self) {
   {
-    "target": Json(self.target),
+    "target": optional_text(self.target),
     "input": Json(self.input),
-    "baseline": Json(self.baseline),
-    "candidate": Json(self.candidate),
+    "baseline": optional_text(self.baseline),
+    "candidate": optional_text(self.candidate),
   }
 }
 

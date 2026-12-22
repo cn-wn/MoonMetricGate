@@ -164,21 +164,14 @@ pub fn evaluate_targets(
       "status": Json(status),
     })
   }
-  let (verdict, status) = if !new_collisions.is_empty() ||
+  let blocked = !new_collisions.is_empty() ||
     !missing.is_empty() ||
     over_budget ||
     over_added ||
-    over_target_budget {
-    (Block, "block")
-  } else if !unobserved.is_empty() || missing_target {
-    (Inconclusive, "inconclusive")
-  } else {
-    (Pass, "pass")
-  }
+    over_target_budget
   let data : Map[String, Json] = {
     "version": Json(1),
     "scope": Json("targets"),
-    "verdict": Json(status),
     "targets": Json(targets),
     "input_series": Json(total_series),
     "baseline_series": Json(old_keys.length()),
@@ -198,5 +191,11 @@ pub fn evaluate_targets(
   if !budgets.is_empty() {
     data["target_budgets"] = Json(budgets)
   }
-  { verdict, data, routes, }
+  finish_report(
+    plan,
+    data,
+    routes,
+    blocked,
+    !unobserved.is_empty() || missing_target,
+  )
 }

@@ -111,6 +111,10 @@ async fn main {
     fail("the renamed queue gauge should satisfy the required metric")
   }
   let churn = check_demo(target, "examples/added-budget.json", capture, 1, "block")
+  let swap = check_demo(target, "examples/swap.json", capture, 1, "block")
+  guard swap is { "added": [], "removed": [], "reassigned_series": Number(2, ..), "mapping_changes": [_, _], .. } else {
+    fail("a status swap should transfer two existing outputs without changing cardinality")
+  }
   guard churn is { "added_series": Number(1, ..), "over_added_budget": True, "over_budget": False, .. } else {
     fail("a rename should exceed the addition budget at unchanged cardinality")
   }

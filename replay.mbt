@@ -259,6 +259,7 @@ fn add_budget_fields(
 /// Replay both policies across one pre-relabel scrape and evaluate the candidate.
 pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
   check_single_limit(plan.max_series, "$.max_series")
+  check_single_limit(plan.max_reassigned_series, "$.max_reassigned_series")
   if plan.max_added_series is Some(limit) {
     check_single_limit(limit, "$.max_added_series")
   }
@@ -289,19 +290,12 @@ pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
   let over_budget = new_keys.length() > plan.max_series
   let added = new_keys.filter(key => !baseline.groups.contains(key))
   let over_added = check_added_budget(plan.max_added_series, added.length())
-  let (verdict, status) = if !new_collisions.is_empty() ||
+  let blocked = !new_collisions.is_empty() ||
     !missing.is_empty() ||
     over_budget ||
-    over_added {
-    (Block, "block")
-  } else if !unobserved.is_empty() {
-    (Inconclusive, "inconclusive")
-  } else {
-    (Pass, "pass")
-  }
+    over_added
   let data : Map[String, Json] = {
     "version": Json(1),
-    "verdict": Json(status),
     "input_series": Json(series.length()),
     "baseline_series": Json(old_keys.length()),
     "candidate_series": Json(new_keys.length()),
@@ -318,5 +312,5 @@ pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
   }
   add_budget_fields(data, plan.max_added_series, added.length(), over_added)
   let routes = pair_routes(None, series, baseline, candidate)
-  { verdict, data, routes, }
+  finish_report(plan, data, routes, blocked, !unobserved.is_empty())
 }

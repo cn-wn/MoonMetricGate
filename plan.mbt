@@ -28,6 +28,7 @@ pub struct Plan {
   priv required : Array[String]
   priv max_series : Int32
   priv max_added_series : Int32?
+  priv max_reassigned_series : Int32
   priv target_series_limits : Map[String, Int32]
 }
 
@@ -257,6 +258,15 @@ fn read_added_limit(fields : Map[String, Json]) -> Int32? raise GateError {
 }
 
 ///|
+fn read_reassignment_limit(fields : Map[String, Json]) -> Int32 raise GateError {
+  match fields.get("max_reassigned_series") {
+    None => 0
+    value =>
+      read_series_limit(value, "$.max_reassigned_series", FLEET_SERIES_LIMIT)
+  }
+}
+
+///|
 fn valid_target_id(target : String) -> Bool {
   !target.is_empty() &&
   target.length() <= 128 &&
@@ -337,7 +347,7 @@ pub fn Plan::parse(text : String) -> Plan raise GateError {
     fields,
     [
       "version", "baseline", "candidate", "required_metrics", "max_series", "max_added_series",
-      "target_series_limits",
+      "target_series_limits", "max_reassigned_series",
     ],
     "$",
   )
@@ -348,6 +358,7 @@ pub fn Plan::parse(text : String) -> Plan raise GateError {
     required,
     max_series,
     max_added_series: read_added_limit(fields),
+    max_reassigned_series: read_reassignment_limit(fields),
     target_series_limits: read_target_limits(fields),
   }
 }

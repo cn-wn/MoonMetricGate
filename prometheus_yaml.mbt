@@ -227,6 +227,7 @@ pub fn Plan::from_prometheus_yaml(
     fields,
     [
       "version", "required_metrics", "max_series", "max_added_series", "target_series_limits",
+      "max_reassigned_series",
     ],
     "$",
   )
@@ -237,6 +238,7 @@ pub fn Plan::from_prometheus_yaml(
     required,
     max_series,
     max_added_series: read_added_limit(fields),
+    max_reassigned_series: read_reassignment_limit(fields),
     target_series_limits: read_target_limits(fields),
   }
 }

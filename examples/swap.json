@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "baseline": [],
+  "candidate": [
+    {"action": "replace", "source_labels": ["status"], "regex": "200", "target_label": "status", "replacement": "temporary"},
+    {"action": "replace", "source_labels": ["status"], "regex": "503", "target_label": "status", "replacement": "200"},
+    {"action": "replace", "source_labels": ["status"], "regex": "temporary", "target_label": "status", "replacement": "503"}
+  ],
+  "required_metrics": ["demo_http_requests_total"],
+  "max_series": 3,
+  "max_added_series": 0
+}

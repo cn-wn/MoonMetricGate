@@ -84,6 +84,12 @@ Run `moon run cmd/check -- examples/metric-rename.json capture.om` to rename the
 
 Run `moon run cmd/check -- examples/hashmod.json capture.om`. The `hashmod` rule joins source labels in order, hashes the UTF-8 bytes and takes the Prometheus MD5 remainder for a positive decimal `modulus`. It writes the shard to an ordinary `target_label`, where later rules can read it. The example keeps the single series in shard 6. The remainder uses [moonbitlang/x/crypto](https://github.com/moonbitlang/x) (Apache-2.0) for MD5 and can be replayed from JSON or Prometheus YAML.
 
+## Protect existing output identities
+
+Run `moon run cmd/check -- examples/swap.json capture.om`. Three replacements exchange HTTP 200 and 503. Both output sets still contain the same three identities. Two outputs now receive a different source, so the command blocks (exit 1).
+
+Reports include `mapping_changes` for every changed destination, drop or restoration. A reassignment occurs when an output with exactly one source on each side switches to another input or target. Both sources appear in `reassignments`. Starting with this change, even plans without an explicit limit block reassignments by default. Set `max_reassigned_series` in either policy format to allow an intentional transfer. New names and removed outputs alone consume none of this budget. Candidate collisions always block independently.
+
 ## Set an added-series budget
 
 The optional JSON policy field `max_added_series` limits unique candidate output identities absent from the baseline output. Removed identities do not offset additions. This works for a single capture or across the batch union and can be set with either input format. Run `moon run cmd/check -- examples/added-budget.json capture.om` to see a rename exceed a zero-addition budget while both versions emit three series.
