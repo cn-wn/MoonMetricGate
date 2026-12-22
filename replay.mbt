@@ -178,12 +178,13 @@ fn apply_rule(series : Series, rule : Rule) -> Series? raise GateError {
 ///|
 fn apply(
   series : Series,
-  rules : Array[Rule],
+  pipeline : Pipeline,
+  attached : Array[@om.Label],
   trace : Trace?,
   target : String?,
 ) -> Series? raise GateError {
-  let mut current = series
-  for index, rule in rules {
+  let mut current = merge_target_labels(series, attached, pipeline.honor)
+  for index, rule in pipeline.rules {
     let next = apply_rule(current, rule)
     if trace is Some(log) {
       log.record(index, target, series, current, next)
@@ -197,15 +198,16 @@ fn apply(
 ///|
 fn replay(
   series : Array[Series],
-  rules : Array[Rule],
+  pipeline : Pipeline,
   trace : Trace?,
   target : String?,
+  attached : Array[@om.Label],
 ) -> Replay raise GateError {
   let emitted : Set[String] = Set([])
   let mut dropped = 0
   let destinations = []
   for entry in series {
-    match apply(entry, rules, trace, target) {
+    match apply(entry, pipeline, attached, trace, target) {
       None => {
         dropped += 1
         destinations.push(None)
@@ -266,6 +268,7 @@ fn add_budget_fields(
 ///|
 /// Replay both policies across one pre-relabel scrape and evaluate the candidate.
 pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
+  plan.check_label_context([])
   check_single_limit(plan.max_series, "$.max_series")
   check_single_limit(plan.max_reassigned_series, "$.max_reassigned_series")
   if plan.max_added_series is Some(limit) {
@@ -281,10 +284,10 @@ pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
   for entry in series {
     originals.insert(entry.name)
   }
-  let before = Trace::start(plan.tracing, plan.baseline)
-  let after = Trace::start(plan.tracing, plan.candidate)
-  let baseline = replay(series, plan.baseline, before, None)
-  let candidate = replay(series, plan.candidate, after, None)
+  let before = Trace::start(plan.tracing, plan.baseline.rules)
+  let after = Trace::start(plan.tracing, plan.candidate.rules)
+  let baseline = replay(series, plan.baseline, before, None, [])
+  let candidate = replay(series, plan.candidate, after, None, [])
   let (missing, unobserved) = required_evidence(
     plan.required,
     originals,

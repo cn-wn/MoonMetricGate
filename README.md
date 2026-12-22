@@ -54,7 +54,13 @@ moon run cmd/check -- examples/targets.json --targets edge-a edge-a.om edge-b ed
 
 This change removes the `instance` label. Each capture is safe when replayed alone. Together the two replicas produce three cross-target collisions. The report lists each affected output and both source target IDs, alongside per-target counts.
 
-Call `evaluate_targets(plan, captures)` with pairs of target ID and capture text. In batch mode the budget counts unique output identities across all supplied targets and required sample names must survive somewhere in the batch. Include any Prometheus-added identity labels in the input captures. Target IDs identify the evidence and do not add labels to the samples. Batch limits are 32 targets, 8,388,608 combined UTF-16 code units and 100,000 input series. IDs must be distinct.
+Call `evaluate_targets(plan, captures)` with pairs of target ID and capture text. In batch mode the budget counts unique output identities across all supplied targets and required sample names must survive somewhere in the batch. By default supply captures with identity labels already attached. Target IDs identify the evidence and do not add labels to the samples. Batch limits are 32 targets, 8,388,608 combined UTF-16 code units and 100,000 input series. IDs must be distinct.
+
+### Merge target labels into raw captures
+
+Run `moon run cmd/check -- examples/attach.json --targets east capture.om west capture.om`. The policy supplies distinct instance labels to two copies of the same raw export. Removing that label creates three collisions. Set `target_labels` in either JSON policy to specify the exact attached labels per named ID. Include every ID once and use an empty object for no labels. Each target allows 128 ordinary labels with nonempty values up to 4,096 UTF-16 code units. Batch expansion is capped at 8,388,608 code units of attached names and values across input samples.
+
+Before metric rules run, a conflicting exporter label moves to the first free `exported_` name, processing shorter names first. An expanded name over 256 characters fails. With `honor_labels: true`, exporter labels win. YAML reads this flag separately for each selected job. JSON plans accept `baseline_honor_labels` and `candidate_honor_labels` (default false). Changing the flag requires explicit target maps. Lineage keeps the raw source identity. Supply actual labels after target discovery and target relabeling, including job and instance when applicable.
 
 ## Compare collision membership
 
@@ -74,7 +80,7 @@ Any final candidate collision still blocks, including a reduced or unchanged one
 - Supply one complete, nonempty OpenMetrics 1.0 scrape with `# EOF`, before metric relabeling. Include job and instance labels in that input if the deployment rules depend on them. The replay accepts ordinary ASCII label names and rejects explicit sample timestamps and exemplars.
 - Plan version 1 accepts ordered `keep`, `drop`, `labeldrop` and `labelkeep`. Series filters concatenate up to 16 `source_labels` in order with `separator` (default `;`). Missing labels contribute empty values. Label filters match each name separately and must preserve `__name__`. The default regex is `(.*)`.
 - Series identity uses the sample name and all nonempty labels, regardless of label order. Reports contain label values as collision and change evidence. Use synthetic or approved captures when sharing reports.
-- The budget counts unique series in this capture. A collision remains a blocking finding even if it reduces that count. Reports retain the added and removed identities and both versions' collision evidence. Scrape scheduling, target discovery, target label merging, Prometheus-generated series and live TSDB behavior are outside this model.
+- The budget counts unique series in this capture. A collision remains a blocking finding even if it reduces that count. Reports retain the added and removed identities and both versions' collision evidence. Scrape scheduling, target discovery, Prometheus-generated series and live TSDB behavior are outside this model.
 - Limits are 2,097,152 UTF-16 code units and 20,000 series per capture, 131,072 code units per plan, 64 rules per version and 256 required names.
 
 ## Scope and next steps

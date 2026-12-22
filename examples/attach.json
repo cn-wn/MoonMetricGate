@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "target_labels": {
+    "east": {"job": "orders", "instance": "a:9100"},
+    "west": {"job": "orders", "instance": "b:9100"}
+  },
+  "baseline": [],
+  "candidate": [{"action":"labeldrop","regex":"instance"}],
+  "required_metrics": ["demo_http_requests_total"],
+  "max_series": 6
+}

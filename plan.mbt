@@ -26,8 +26,9 @@ priv struct SourceLabels {
 /// Baseline and candidate rules applied independently to the same capture.
 pub struct Plan {
   priv tracing : Bool
-  priv baseline : Array[Rule]
-  priv candidate : Array[Rule]
+  priv baseline : Pipeline
+  priv candidate : Pipeline
+  priv target_labels : Map[String, Array[@om.Label]]
   priv required : Array[String]
   priv max_series : Int32
   priv max_added_series : Int32?
@@ -369,15 +370,17 @@ pub fn Plan::parse(text : String) -> Plan raise GateError {
     fields,
     [
       "version", "baseline", "candidate", "required_metrics", "max_series", "max_added_series",
-      "target_series_limits", "max_reassigned_series",
+      "target_series_limits", "max_reassigned_series", "target_labels", "baseline_honor_labels",
+      "candidate_honor_labels",
     ],
     "$",
   )
   let (required, max_series) = read_policy(fields)
   {
-    baseline: read_rules(fields.get("baseline"), "$.baseline"),
+    baseline: read_pipeline(fields, "baseline"),
+    target_labels: read_target_labels(fields),
     tracing: false,
-    candidate: read_rules(fields.get("candidate"), "$.candidate"),
+    candidate: read_pipeline(fields, "candidate"),
     required,
     max_series,
     max_added_series: read_added_limit(fields),

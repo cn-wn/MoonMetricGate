@@ -76,6 +76,10 @@ async fn main {
   let capture = "_build/moonmetricgate-e2e-" + target + ".om"
   @fs.write_file(capture, exporter.stdout())
   let budget = check_demo(target, "examples/budget.json", capture, 0, "pass")
+  let attached = check_cli(target, ["examples/attach.json", "--targets", "east", capture, "west", capture], 1, "block")
+  guard attached is {"baseline_series":Number(6,..),"candidate_series":Number(3,..),"baseline_collisions":[],"candidate_collisions":[_,_,_],..} else {
+    fail("target labels should distinguish replicas until instance is removed")
+  }
   let detail = check_cli(target, ["--lineage", "examples/budget.json", capture], 0, "pass")
   guard detail is { "lineage": [{ "input": String("demo_queue_depth"), "candidate": Null, .. }, _, _], .. } else {
     fail("the dropped gauge must still have a source record")

@@ -39,10 +39,11 @@ pub fn evaluate_targets(
     reject("targets", "supply 1 to 32 target captures")
   }
   let ordered = captures.copy()
+  plan.check_label_context(captures.map(pair => pair.0))
   ordered.sort_by((a, b) => a.0.compare(b.0))
   let baseline = FleetReplay::new()
-  let old_trace = Trace::start(plan.tracing, plan.baseline)
-  let new_trace = Trace::start(plan.tracing, plan.candidate)
+  let old_trace = Trace::start(plan.tracing, plan.baseline.rules)
+  let new_trace = Trace::start(plan.tracing, plan.candidate.rules)
   let candidate = FleetReplay::new()
   let originals : Set[String] = Set([])
   let targets : Array[Json] = []
@@ -50,6 +51,7 @@ pub fn evaluate_targets(
   let target_counts : Map[String, Int32] = Map([])
   let mut previous = ""
   let mut total_units = 0
+  let mut attached_units = 0
   let mut total_series = 0
   for capture in ordered {
     let (target, text) = capture
@@ -78,9 +80,20 @@ pub fn evaluate_targets(
     for series in input {
       originals.insert(series.name)
     }
+    let attached = plan.target_labels.get(target).unwrap_or([])
+    for label in attached {
+      attached_units += input.length() *
+        (label.name.length() + label.value.length())
+      if attached_units > 8388608 {
+        reject(
+          path + ".target_labels",
+          "expanded target labels exceed 8388608 UTF-16 code units per batch",
+        )
+      }
+    }
     let (before, after) = (
-      replay(input, plan.baseline, old_trace, Some(target)),
-      replay(input, plan.candidate, new_trace, Some(target)),
+      replay(input, plan.baseline, old_trace, Some(target), attached),
+      replay(input, plan.candidate, new_trace, Some(target), attached),
     ) catch {
       InvalidInput(location, message) =>
         raise InvalidInput(path + "." + location, message)
@@ -151,6 +164,12 @@ pub fn evaluate_targets(
     data["target_budgets"] = Json(budgets)
   }
   add_trace(data, old_trace, new_trace)
+  if !plan.target_labels.is_empty() {
+    data["target_label_merge"] = {
+      "baseline_honor_labels": Json(plan.baseline.honor),
+      "candidate_honor_labels": Json(plan.candidate.honor),
+    }
+  }
   finish_report(
     plan,
     data,

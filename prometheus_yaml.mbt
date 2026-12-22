@@ -126,11 +126,11 @@ impl @yaml.MarkedEventReceiver for PrometheusYaml with fn on_event(
 }
 
 ///|
-fn read_prometheus_rules(
+fn read_prometheus_pipeline(
   text : String,
   side : String,
   job : String,
-) -> Array[Rule] raise GateError {
+) -> Pipeline raise GateError {
   if text.length() > 1048576 {
     reject(side, "Prometheus YAML exceeds 1048576 UTF-16 code units")
   }
@@ -153,6 +153,7 @@ fn read_prometheus_rules(
     )
   }
   let mut selected = None
+  let mut honor = false
   let mut rule_path = ""
   for index, config in configs {
     let path = side + ".scrape_configs[\{index}]"
@@ -164,6 +165,24 @@ fn read_prometheus_rules(
         reject(path + ".job_name", "duplicate selected scrape job")
       }
       if config is Object(fields) {
+        honor = match fields.get("honor_labels") {
+          None | Some(Null) => false
+          Some(String(text)) =>
+            match text.to_lower() {
+              "true" | "on" | "yes" | "y" => true
+              "false" | "off" | "no" | "n" => false
+              _ =>
+                raise InvalidInput(
+                  path + ".honor_labels",
+                  "expected a YAML boolean",
+                )
+            }
+          _ =>
+            raise InvalidInput(
+              path + ".honor_labels",
+              "expected a YAML boolean",
+            )
+        }
         selected = Some(
           fields.get("metric_relabel_configs").unwrap_or(Json::null()),
         )
@@ -171,7 +190,7 @@ fn read_prometheus_rules(
       }
     }
   }
-  match selected {
+  let rules = match selected {
     None =>
       raise InvalidInput(
         side + ".scrape_configs",
@@ -208,6 +227,7 @@ fn read_prometheus_rules(
         rule_path, "expected a sequence of at most 64 metric relabeling rules",
       )
   }
+  { rules, honor, }
 }
 
 ///|
@@ -227,15 +247,16 @@ pub fn Plan::from_prometheus_yaml(
     fields,
     [
       "version", "required_metrics", "max_series", "max_added_series", "target_series_limits",
-      "max_reassigned_series",
+      "max_reassigned_series", "target_labels",
     ],
     "$",
   )
   let (required, max_series) = read_policy(fields)
   {
-    baseline: read_prometheus_rules(baseline, "baseline", job),
+    baseline: read_prometheus_pipeline(baseline, "baseline", job),
+    target_labels: read_target_labels(fields),
     tracing: false,
-    candidate: read_prometheus_rules(candidate, "candidate", job),
+    candidate: read_prometheus_pipeline(candidate, "candidate", job),
     required,
     max_series,
     max_added_series: read_added_limit(fields),
