@@ -35,11 +35,15 @@ fn SeriesRoute::origin(self : SeriesRoute) -> Json {
 ///|
 fn finish_report(
   plan : Plan,
+  analysis : Analysis,
   data : Map[String, Json],
   routes : Array[SeriesRoute],
   blocked : Bool,
   insufficient : Bool,
 ) -> Report {
+  if plan.cardinality {
+    data["cardinality"] = analysis.cardinality()
+  }
   let owners = index_routes(routes)
   let outputs = owners.keys().collect()
   outputs.sort()

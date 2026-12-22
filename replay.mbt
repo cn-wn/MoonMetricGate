@@ -200,6 +200,7 @@ fn apply(
 fn replay(
   series : Array[Series],
   pipeline : Pipeline,
+  inventory : Inventory,
   trace : Trace?,
   target : String?,
   attached : Array[@om.Label],
@@ -216,6 +217,7 @@ fn replay(
       }
       Some(output) => {
         let destination = series_key(output.name, output.labels)
+        inventory.record(destination, output)
         if !pipeline.limits.is_empty() {
           stats.observe(output, destination)
         }
@@ -291,8 +293,16 @@ pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
   }
   let before = Trace::start(plan.tracing, plan.baseline.rules)
   let after = Trace::start(plan.tracing, plan.candidate.rules)
-  let baseline = replay(series, plan.baseline, before, None, [])
-  let candidate = replay(series, plan.candidate, after, None, [])
+  let analysis = Analysis::new(plan)
+  let baseline = replay(series, plan.baseline, analysis.old, before, None, [])
+  let candidate = replay(
+    series,
+    plan.candidate,
+    analysis.current,
+    after,
+    None,
+    [],
+  )
   let (missing, unobserved) = required_evidence(
     plan.required,
     originals,
@@ -316,6 +326,7 @@ pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
   }
   finish_report(
     plan,
+    analysis,
     data,
     routes,
     failed || !missing.is_empty(),

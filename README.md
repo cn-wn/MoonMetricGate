@@ -121,6 +121,12 @@ Run `moon run cmd/check -- examples/swap.json capture.om`. Three replacements ex
 
 Reports include `mapping_changes` for every changed destination, drop or restoration. A reassignment occurs when an output with exactly one source on each side switches to another input or target. Both sources appear in `reassignments`. Starting with this change, even plans without an explicit limit block reassignments by default. Set `max_reassigned_series` in either policy format to allow an intentional transfer. New names and removed outputs alone consume none of this budget. Candidate collisions always block independently.
 
+## Explain label cardinality
+
+Run `moon run cmd/check -- examples/cardinality.json capture.om`. Keeping both HTTP statuses adds a request series. Dropping `status` alone would merge the two request series. Dropping `route` would save none.
+
+Enable `analyze_cardinality` in either policy format or call `plan.with_cardinality()`. For each sample name and each label, the report counts distinct nonempty values, series carrying the label, and distinct identities left if only that label were removed. `would_merge` is the loss in unique series, and `merge_delta` compares this loss with the baseline. Counts use the fleet union. Missing labels participate in projection. These estimates overlap, cannot be summed and do not authorize removal. Analysis rejects over 250,000 nonempty labels across distinct outputs per side. It does not alter the gate decision.
+
 ## Set an added-series budget
 
 The optional JSON policy field `max_added_series` limits unique candidate output identities absent from the baseline output. Removed identities do not offset additions. This works for a single capture or across the batch union and can be set with either input format. Run `moon run cmd/check -- examples/added-budget.json capture.om` to see a rename exceed a zero-addition budget while both versions emit three series.

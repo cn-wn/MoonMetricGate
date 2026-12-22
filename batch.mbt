@@ -42,6 +42,7 @@ pub fn evaluate_targets(
   plan.check_label_context(captures.map(pair => pair.0))
   ordered.sort_by((a, b) => a.0.compare(b.0))
   let baseline = FleetReplay::new()
+  let analysis = Analysis::new(plan)
   let old_trace = Trace::start(plan.tracing, plan.baseline.rules)
   let new_trace = Trace::start(plan.tracing, plan.candidate.rules)
   let candidate = FleetReplay::new()
@@ -94,8 +95,22 @@ pub fn evaluate_targets(
       }
     }
     let (before, after) = (
-      replay(input, plan.baseline, old_trace, Some(target), attached),
-      replay(input, plan.candidate, new_trace, Some(target), attached),
+      replay(
+        input,
+        plan.baseline,
+        analysis.old,
+        old_trace,
+        Some(target),
+        attached,
+      ),
+      replay(
+        input,
+        plan.candidate,
+        analysis.current,
+        new_trace,
+        Some(target),
+        attached,
+      ),
     ) catch {
       InvalidInput(location, message) =>
         raise InvalidInput(path + "." + location, message)
@@ -180,6 +195,7 @@ pub fn evaluate_targets(
   }
   finish_report(
     plan,
+    analysis,
     data,
     routes,
     blocked,

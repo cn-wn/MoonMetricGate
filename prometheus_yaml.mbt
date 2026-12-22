@@ -257,13 +257,14 @@ pub fn Plan::from_prometheus_yaml(
     fields,
     [
       "version", "required_metrics", "max_series", "max_added_series", "target_series_limits",
-      "max_reassigned_series", "target_labels",
+      "max_reassigned_series", "target_labels", "analyze_cardinality",
     ],
     "$",
   )
   let (required, max_series) = read_policy(fields)
   {
     baseline: read_prometheus_pipeline(baseline, "baseline", job),
+    cardinality: read_cardinality(fields),
     target_labels: read_target_labels(fields),
     tracing: false,
     candidate: read_prometheus_pipeline(candidate, "candidate", job),

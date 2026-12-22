@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "analyze_cardinality": true,
+  "baseline": [{"action":"keep","source_labels":["status"],"regex":"200"}],
+  "candidate": [],
+  "required_metrics": ["demo_http_requests_total"],
+  "max_series": 3
+}
