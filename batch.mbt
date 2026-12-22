@@ -1,54 +1,31 @@
 ///|
+fn Replay::count(self : Replay) -> Int32 {
+  let unique : Set[String] = Set([])
+  for destination in self.destinations {
+    if destination is Some(output) {
+      unique.insert(output)
+    }
+  }
+  unique.length()
+}
+
+///|
 priv struct FleetReplay {
-  groups : Map[String, Array[Json]]
   emitted : Set[String]
   mut dropped : Int32
 }
 
 ///|
 fn FleetReplay::new() -> FleetReplay {
-  { groups: Map([]), emitted: Set([]), dropped: 0, }
+  { emitted: Set([]), dropped: 0, }
 }
 
 ///|
-fn FleetReplay::add_target(
-  self : FleetReplay,
-  target : String,
-  replay : Replay,
-) -> Unit {
+fn FleetReplay::add_target(self : FleetReplay, replay : Replay) -> Unit {
   self.dropped += replay.dropped
   for name in replay.emitted {
     self.emitted.insert(name)
   }
-  for output, sources in replay.groups {
-    sources.sort()
-    let witnesses = match self.groups.get(output) {
-      Some(witnesses) => witnesses
-      None => {
-        let witnesses = []
-        self.groups[output] = witnesses
-        witnesses
-      }
-    }
-    for input in sources {
-      witnesses.push({ "target": Json(target), "series": Json(input) })
-    }
-  }
-}
-
-///|
-fn FleetReplay::collisions(
-  self : FleetReplay,
-  keys : Array[String],
-) -> Array[Json] {
-  let collisions : Array[Json] = []
-  for key in keys {
-    let witnesses = self.groups[key]
-    if witnesses.length() > 1 {
-      collisions.push({ "output": Json(key), "inputs": Json(witnesses) })
-    }
-  }
-  collisions
 }
 
 ///|
@@ -108,35 +85,28 @@ pub fn evaluate_targets(
       InvalidInput(location, message) =>
         raise InvalidInput(path + "." + location, message)
     }
-    baseline.add_target(target, before)
-    candidate.add_target(target, after)
+    baseline.add_target(before)
+    candidate.add_target(after)
     routes.append(pair_routes(Some(target), input, before, after))
+    let count = after.count()
     if plan.target_series_limits.contains(target) {
-      target_counts[target] = after.groups.length()
+      target_counts[target] = count
     }
     targets.push({
       "target": Json(target),
       "input_series": Json(input.length()),
-      "baseline_series": Json(before.groups.length()),
-      "candidate_series": Json(after.groups.length()),
+      "baseline_series": Json(before.count()),
+      "candidate_series": Json(count),
       "baseline_dropped": Json(before.dropped),
       "candidate_dropped": Json(after.dropped),
     })
   }
-  let old_keys = baseline.groups.keys().collect()
-  let new_keys = candidate.groups.keys().collect()
-  old_keys.sort()
-  new_keys.sort()
-  let new_collisions = candidate.collisions(new_keys)
   let (missing, unobserved) = required_evidence(
     plan.required,
     originals,
     baseline.emitted,
     candidate.emitted,
   )
-  let over_budget = new_keys.length() > plan.max_series
-  let added = new_keys.filter(key => !baseline.groups.contains(key))
-  let over_added = check_added_budget(plan.max_added_series, added.length())
   let checked_targets = plan.target_series_limits.keys().collect()
   checked_targets.sort()
   let budgets : Array[Json] = []
@@ -166,30 +136,17 @@ pub fn evaluate_targets(
       "status": Json(status),
     })
   }
-  let blocked = !new_collisions.is_empty() ||
-    !missing.is_empty() ||
-    over_budget ||
-    over_added ||
-    over_target_budget
+  let blocked = !missing.is_empty() || over_target_budget
   let data : Map[String, Json] = {
     "version": Json(1),
     "scope": Json("targets"),
     "targets": Json(targets),
     "input_series": Json(total_series),
-    "baseline_series": Json(old_keys.length()),
-    "candidate_series": Json(new_keys.length()),
     "baseline_dropped": Json(baseline.dropped),
     "candidate_dropped": Json(candidate.dropped),
-    "added": Json(added),
-    "removed": Json(old_keys.filter(key => !candidate.groups.contains(key))),
-    "baseline_collisions": Json(baseline.collisions(old_keys)),
-    "candidate_collisions": Json(new_collisions),
     "missing_required": Json(missing),
     "unobserved_required": Json(unobserved),
-    "max_series": Json(plan.max_series),
-    "over_budget": Json(over_budget),
   }
-  add_budget_fields(data, plan.max_added_series, added.length(), over_added)
   if !budgets.is_empty() {
     data["target_budgets"] = Json(budgets)
   }

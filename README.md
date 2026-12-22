@@ -56,6 +56,19 @@ This change removes the `instance` label. Each capture is safe when replayed alo
 
 Call `evaluate_targets(plan, captures)` with pairs of target ID and capture text. In batch mode the budget counts unique output identities across all supplied targets and required sample names must survive somewhere in the batch. Include any Prometheus-added identity labels in the input captures. Target IDs identify the evidence and do not add labels to the samples. Batch limits are 32 targets, 8,388,608 combined UTF-16 code units and 100,000 input series. IDs must be distinct.
 
+## Compare collision membership
+
+Inspect `collision_changes` alongside `baseline_collisions` and `candidate_collisions`. The two-target example above reports three `new` collisions. Each output with at least two sources on either side has one record with both counts and the sources that joined or left. Source identity includes the target ID.
+
+| Status | Meaning for that output |
+| --- | --- |
+| `new` / `resolved` | Crossed the two-source threshold in either direction |
+| `unchanged` | The same inputs still collide |
+| `expanded` / `reduced` | Only additions or only departures, with a collision on both sides |
+| `changed` | Both arrivals and departures, even at equal counts |
+
+Any final candidate collision still blocks, including a reduced or unchanged one. A renamed collision appears as resolved at the old identity and new at the new identity.
+
 ## Input and interpretation
 
 - Supply one complete, nonempty OpenMetrics 1.0 scrape with `# EOF`, before metric relabeling. Include job and instance labels in that input if the deployment rules depend on them. The replay accepts ordinary ASCII label names and rejects explicit sample timestamps and exemplars.

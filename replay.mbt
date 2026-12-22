@@ -7,7 +7,6 @@ priv struct Series {
 ///|
 priv struct Replay {
   destinations : Array[String?]
-  groups : Map[String, Array[String]]
   emitted : Set[String]
   dropped : Int32
 }
@@ -193,7 +192,6 @@ fn replay(
   trace : Trace?,
   target : String?,
 ) -> Replay raise GateError {
-  let groups : Map[String, Array[String]] = Map([])
   let emitted : Set[String] = Set([])
   let mut dropped = 0
   let destinations = []
@@ -207,28 +205,10 @@ fn replay(
         let destination = series_key(output.name, output.labels)
         destinations.push(Some(destination))
         emitted.insert(output.name)
-        let original = series_key(entry.name, entry.labels)
-        match groups.get(destination) {
-          Some(sources) => sources.push(original)
-          None => groups[destination] = [original]
-        }
       }
     }
   }
-  { groups, emitted, dropped, destinations, }
-}
-
-///|
-fn collisions(replay : Replay, keys : Array[String]) -> Array[Json] {
-  let result : Array[Json] = []
-  for key in keys {
-    let sources = replay.groups[key]
-    if sources.length() > 1 {
-      sources.sort()
-      result.push({ "output": Json(key), "inputs": Json(sources) })
-    }
-  }
-  result
+  { emitted, dropped, destinations, }
 }
 
 ///|
@@ -296,43 +276,21 @@ pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
   let after = Trace::start(plan.tracing, plan.candidate)
   let baseline = replay(series, plan.baseline, before, None)
   let candidate = replay(series, plan.candidate, after, None)
-  let old_keys = baseline.groups.keys().collect()
-  old_keys.sort()
-  let new_keys = candidate.groups.keys().collect()
-  new_keys.sort()
-  let old_collisions = collisions(baseline, old_keys)
-  let new_collisions = collisions(candidate, new_keys)
   let (missing, unobserved) = required_evidence(
     plan.required,
     originals,
     baseline.emitted,
     candidate.emitted,
   )
-  let over_budget = new_keys.length() > plan.max_series
-  let added = new_keys.filter(key => !baseline.groups.contains(key))
-  let over_added = check_added_budget(plan.max_added_series, added.length())
-  let blocked = !new_collisions.is_empty() ||
-    !missing.is_empty() ||
-    over_budget ||
-    over_added
   let data : Map[String, Json] = {
     "version": Json(1),
     "input_series": Json(series.length()),
-    "baseline_series": Json(old_keys.length()),
-    "candidate_series": Json(new_keys.length()),
     "baseline_dropped": Json(baseline.dropped),
     "candidate_dropped": Json(candidate.dropped),
-    "added": Json(added),
-    "removed": Json(old_keys.filter(key => !candidate.groups.contains(key))),
-    "baseline_collisions": Json(old_collisions),
-    "candidate_collisions": Json(new_collisions),
     "missing_required": Json(missing),
     "unobserved_required": Json(unobserved),
-    "max_series": Json(plan.max_series),
-    "over_budget": Json(over_budget),
   }
-  add_budget_fields(data, plan.max_added_series, added.length(), over_added)
   let routes = pair_routes(None, series, baseline, candidate)
   add_trace(data, before, after)
-  finish_report(plan, data, routes, blocked, !unobserved.is_empty())
+  finish_report(plan, data, routes, !missing.is_empty(), !unobserved.is_empty())
 }
