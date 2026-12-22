@@ -123,6 +123,20 @@ fn read_replacement(
       "expected a fixed ordinary label name or __name__",
     )
   }
+  {
+    source: read_sources(fields, path),
+    matcher: read_matcher(fields, path),
+    target,
+    parts: replacement_parts(fields, location),
+    location,
+  }
+}
+
+///|
+fn replacement_parts(
+  fields : Map[String, Json],
+  location : String,
+) -> Array[ReplacementPart] raise GateError {
   let template = match fields.get("replacement") {
     None => "$1"
     Some(String(text)) if text.length() <= 1024 => text
@@ -131,13 +145,7 @@ fn read_replacement(
         location, "replacement must be a string of at most 1024 UTF-16 code units",
       )
   }
-  {
-    source: read_sources(fields, path),
-    matcher: read_matcher(fields, path),
-    target,
-    parts: read_parts(template, location),
-    location,
-  }
+  read_parts(template, location)
 }
 
 ///|
@@ -150,31 +158,49 @@ fn Replacement::apply(
   guard self.matcher.execute(input) is Some(matched) else {
     return { name, labels, }
   }
+  let value = expand_parts(self.parts, matched, self.location)
+  write_label({ name, labels, }, self.target, value, self.location)
+}
+
+///|
+fn expand_parts(
+  parts : Array[ReplacementPart],
+  matched : @string.MatchResult,
+  location : String,
+) -> String raise GateError {
   let builder = StringBuilder()
   let mut written = 0
-  for part in self.parts {
+  for part in parts {
     let fragment : StringView = match part {
       Text(text) => text[:]
       Group(index) => matched.group(index).unwrap_or(""[:])
       NamedGroup(name) => matched.named_group(name).unwrap_or(""[:])
     }
     if fragment.length() > 4096 - written {
-      reject(self.location, "expanded label exceeds 4096 UTF-16 code units")
+      reject(location, "expanded label exceeds 4096 UTF-16 code units")
     }
     written += fragment.length()
     builder.write_string(fragment.to_owned())
   }
-  let value = builder.to_string()
-  if self.target == "__name__" {
+  builder.to_string()
+}
+
+///|
+fn write_label(
+  series : Series,
+  target : String,
+  value : String,
+  location : String,
+) -> Series raise GateError {
+  if target == "__name__" {
     if !valid_name(value, metric=true) {
       reject(
-        self.location,
-        "rewritten metric name must be a nonempty valid ASCII sample name",
+        location, "rewritten metric name must be a nonempty valid ASCII sample name",
       )
     }
-    return { name: value, labels, }
+    return { name: value, labels: series.labels, }
   }
-  { name, labels: set_label(labels, self.target, value), }
+  { name: series.name, labels: set_label(series.labels, target, value), }
 }
 
 ///|

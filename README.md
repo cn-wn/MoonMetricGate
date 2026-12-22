@@ -89,6 +89,8 @@ Patterns match the entire input, including alternations. Wildcards match newline
 
 ## Rewrite label values
 
+Use `{"action":"labelmap","regex":"(?P<key>route|status)","replacement":"copy_$key"}` to copy matching label values. This action snapshots names (including `__name__`) before writing. Copies can overwrite existing labels and become inputs to later rules. Different values mapped to one destination within one rule are rejected as ambiguous. Generated names must be ordinary ASCII labels or `__name__`. Each mapped sample is limited to 4,096 ordinary labels and 2,097,152 UTF-16 code units across their names and values.
+
 To compare labels literally, run `moon run cmd/check -- examples/equality-filter.json capture.om`. The example sets a temporary label to `200`, keeps series whose `status` equals that value, and removes the temporary label. `keepequal` and `dropequal` compare the ordered `source_labels` joined by `;` to the current value of `target_label`. Missing labels contribute an empty value.
 
 Run `moon run cmd/check -- examples/regex-replace.json capture.om` against the same exporter capture. The `replace` rule rewrites both request status labels to their route, so the original request series collide. The report includes both original identities and the shared output identity.

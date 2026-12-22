@@ -146,6 +146,7 @@ fn apply_rule(series : Series, rule : Rule) -> Series? raise GateError {
       labels = labels.filter(label => matcher.execute(label.name) is None)
     LabelKeep(matcher) =>
       labels = labels.filter(label => matcher.execute(label.name) is Some(_))
+    LabelMap(mapping) => return Some(mapping.apply(series))
     Replace(replacement) => {
       let updated = replacement.apply(name, labels)
       name = updated.name

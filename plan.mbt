@@ -9,6 +9,7 @@ priv enum Rule {
   Drop(SourceLabels, @string.Regex)
   LabelDrop(@string.Regex)
   LabelKeep(@string.Regex)
+  LabelMap(LabelMapping)
   Replace(Replacement)
   EqualFilter(SourceLabels, String, Bool)
   HashMod(SourceLabels, String, UInt64)
@@ -145,6 +146,7 @@ fn read_rule(value : Json, path : String) -> Rule raise GateError {
     raise InvalidInput(path, "expected a rule object")
   }
   match fields.get("action") {
+    Some(String("labelmap")) => LabelMap(read_labelmap(fields, path))
     Some(String("replace")) => Replace(read_replacement(fields, path))
     Some(String("hashmod")) => {
       only_fields(
@@ -214,7 +216,7 @@ fn read_rule(value : Json, path : String) -> Rule raise GateError {
     _ =>
       raise InvalidInput(
         path + ".action",
-        "supported actions are keep, drop, keepequal, dropequal, labeldrop, labelkeep, replace and hashmod",
+        "supported actions are keep, drop, keepequal, dropequal, labelmap, labeldrop, labelkeep, replace and hashmod",
       )
   }
 }

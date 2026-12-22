@@ -61,6 +61,7 @@ fn Rule::action(self : Rule) -> String {
     Keep(_, _) => "keep"
     Drop(_, _) => "drop"
     LabelKeep(_) => "labelkeep"
+    LabelMap(_) => "labelmap"
     LabelDrop(_) => "labeldrop"
     Replace(_) => "replace"
     HashMod(_, _, _) => "hashmod"
