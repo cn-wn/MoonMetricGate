@@ -92,7 +92,7 @@ pub fn evaluate_targets(
         raise InvalidInput(path + "." + location, message)
     }
     total_series += input.length()
-    if total_series > 100000 {
+    if total_series > FLEET_SERIES_LIMIT {
       reject("targets", "combined captures exceed 100000 series")
     }
     for series in input {

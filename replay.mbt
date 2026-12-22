@@ -53,7 +53,7 @@ fn read_capture(text : String) -> Array[Series] raise GateError {
   let series = []
   for family in document.families {
     for sample in family.samples {
-      if series.length() == 20000 {
+      if series.length() == CAPTURE_SERIES_LIMIT {
         reject("capture", "capture exceeds 20000 series")
       }
       if !valid_name(sample.name, metric=true) {
@@ -251,6 +251,10 @@ fn add_budget_fields(
 ///|
 /// Replay both policies across one pre-relabel scrape and evaluate the candidate.
 pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
+  check_single_limit(plan.max_series, "$.max_series")
+  if plan.max_added_series is Some(limit) {
+    check_single_limit(limit, "$.max_added_series")
+  }
   if plan.target_series_limits.length() != 0 {
     reject(
       "$.target_series_limits", "use named captures to evaluate target-specific budgets",

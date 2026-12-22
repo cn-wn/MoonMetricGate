@@ -248,21 +248,11 @@ fn read_plan_fields(text : String) -> Map[String, Json] raise GateError {
 }
 
 ///|
-fn read_series_limit(value : Json?, path : String) -> Int32 raise GateError {
-  guard value is Some(Number(limit, ..)) &&
-    limit >= 0 &&
-    limit <= 20000 &&
-    limit == limit.to_int().to_double() else {
-    raise InvalidInput(path, "expected an integer from 0 to 20000")
-  }
-  limit.to_int()
-}
-
-///|
 fn read_added_limit(fields : Map[String, Json]) -> Int32? raise GateError {
   match fields.get("max_added_series") {
     None => None
-    value => Some(read_series_limit(value, "$.max_added_series"))
+    value =>
+      Some(read_series_limit(value, "$.max_added_series", FLEET_SERIES_LIMIT))
   }
 }
 
@@ -290,7 +280,11 @@ fn read_target_limits(
             path, "expected a target ID of 1 to 128 code units without surrounding whitespace",
           )
         }
-        limits[target] = read_series_limit(entries.get(target), path)
+        limits[target] = read_series_limit(
+          entries.get(target),
+          path,
+          CAPTURE_SERIES_LIMIT,
+        )
       }
     }
     _ =>
@@ -305,10 +299,14 @@ fn read_target_limits(
 fn read_policy(
   fields : Map[String, Json],
 ) -> (Array[String], Int32) raise GateError {
-  guard fields.get("version") == Some(Json(1)) else {
+  guard exact_count(fields.get("version"), 1) == Some(1) else {
     raise InvalidInput("$.version", "expected version 1")
   }
-  let limit = read_series_limit(fields.get("max_series"), "$.max_series")
+  let limit = read_series_limit(
+    fields.get("max_series"),
+    "$.max_series",
+    FLEET_SERIES_LIMIT,
+  )
   guard fields.get("required_metrics") is Some(Array(names)) &&
     names.length() <= 256 else {
     raise InvalidInput(

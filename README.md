@@ -88,6 +88,8 @@ The optional JSON policy field `max_added_series` limits unique candidate output
 
 ## Set target-specific series budgets
 
+All series budgets must be exact nonnegative integers. For example, `30e-1` means three, while `2.999999999999999999` is invalid. Plans allow global budgets through 100,000 for named batches. Single-capture evaluation and each target limit allow up to 20,000. Larger global budgets require `--targets`.
+
 Set `target_series_limits` in the JSON policy to map capture IDs to limits. This works with named captures from either input format. The fleet budget still applies to the union of output identities. Each target budget checks the distinct candidate output identities within that target. A configured target missing from the capture batch makes the result inconclusive unless a confirmed violation already blocks it. The report records the limit, count and status for each configured target.
 
 ```sh

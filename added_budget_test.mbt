@@ -29,7 +29,7 @@ test "added-series budget blocks churn at unchanged cardinality" {
 ///|
 test "added-series limit validates invalid values at the policy field" {
   let text = "{\"version\":1,\"baseline\":[],\"candidate\":[],\"required_metrics\":[],\"max_series\":3,\"max_added_series\":"
-  for limit in ["-1", "1.5", "20001", "null"] {
+  for limit in ["-1", "1.5", "100001", "null"] {
     let parsed = Ok(@moonmetricgate.Plan::parse(text + limit + "}")) catch {
       e => Err(e)
     }
@@ -37,4 +37,14 @@ test "added-series limit validates invalid values at the policy field" {
       parsed is Err(@moonmetricgate.InvalidInput("$.max_added_series", _)),
     )
   }
+  let fleet = @moonmetricgate.Plan::parse(text + "20001}")
+  let single = Ok(@moonmetricgate.evaluate(fleet, input())) catch {
+    e => Err(e)
+  }
+  assert_true(
+    single is Err(@moonmetricgate.InvalidInput("$.max_added_series", _)),
+  )
+  assert_true(
+    @moonmetricgate.evaluate_targets(fleet, [("a", input())]).verdict == Pass,
+  )
 }
