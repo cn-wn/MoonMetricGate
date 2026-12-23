@@ -36,22 +36,12 @@ async fn read_windows(plan : @gate.Plan, files : ArrayView[String]) -> Outcome {
       "--windows", "supply WINDOW_ID TARGET_ID CAPTURE.om triples for 2 to 64 windows",
     )
   }
-  let windows : Array[(String, Array[(String, String)])] = []
+  let stream = @gate.WindowStream::new(plan)
+  let mut group = []
   let mut total = 0
   for i = 0; i < files.length(); i = i + 3 {
     let id = files[i]
     let target = files[i + 1]
-    let group = match windows.last() {
-      Some((previous, rows)) if id == previous => rows
-      _ => {
-        if windows.length() == 64 {
-          raise FileError("--windows", "at most 64 contiguous windows")
-        }
-        let rows = []
-        windows.push((id, rows))
-        rows
-      }
-    }
     if group.length() == 32 {
       raise FileError(id, "at most 32 targets per window")
     }
@@ -63,8 +53,12 @@ async fn read_windows(plan : @gate.Plan, files : ArrayView[String]) -> Outcome {
       )
     }
     group.push((target, text))
+    if i + 3 == files.length() || files[i + 3] != id {
+      stream.push(id, group) |> ignore
+      group = []
+    }
   }
-  History(@gate.evaluate_windows(plan, windows))
+  History(stream.snapshot())
 }
 
 ///|

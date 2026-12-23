@@ -62,6 +62,13 @@ pub fn WindowReport::redacted(Self) -> @json.Json
 pub fn WindowReport::to_json(Self, lineage? : Bool) -> @json.Json
 pub fn WindowReport::windows(Self) -> Array[(String, Report)]
 
+pub struct WindowStream {
+  // private fields
+}
+pub fn WindowStream::new(Plan) -> Self
+pub fn WindowStream::push(Self, String, Array[(String, String)]) -> Report raise GateError
+pub fn WindowStream::snapshot(Self) -> WindowReport raise GateError
+
 // Type aliases
 
 // Traits

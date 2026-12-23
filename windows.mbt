@@ -164,102 +164,158 @@ pub fn evaluate_windows(
   if windows.length() < 2 || windows.length() > 64 {
     reject("windows", "supply 2 to 64 ordered windows")
   }
-  let ids : Set[String] = Set([])
-  let baseline = History::new()
-  let candidate = History::new()
-  let frames : Array[Frame] = []
-  let mut blocked = false
-  let mut incomplete = false
-  let mut targets = []
-  let membership = History::new()
-  let mut old_owners = Map([])
-  let mut new_owners = Map([])
-  let mut units = 0
-  let mut count = 0
-  let mut first_over : String? = None
-  for index, item in windows {
-    let (id, captures) = item
-    if !valid_target_id(id) || ids.contains(id) {
-      reject(
-        "windows[\{index}]",
-        "expected a unique window ID of 1 to 128 code units without surrounding whitespace",
-      )
+  let stream = WindowStream::new(plan)
+  for item in windows {
+    stream.push(item.0, item.1) |> ignore
+  }
+  stream.snapshot()
+}
+
+///|
+/// An ordered accumulator. Retains reports and identities but not raw files.
+pub struct WindowStream {
+  priv plan : Plan
+  priv ids : Set[String]
+  priv baseline : History
+  priv candidate : History
+  priv membership : History
+  priv frames : Array[Frame]
+  priv mut targets : Array[String]
+  priv mut old_owners : Map[String, String]
+  priv mut new_owners : Map[String, String]
+  priv mut units : Int32
+  priv mut count : Int32
+  priv mut first_over : String?
+}
+
+///|
+/// Start with WindowStream::new(plan), then push one complete window at a time.
+pub fn WindowStream::new(plan : Plan) -> WindowStream {
+  {
+    plan,
+    ids: Set([]),
+    baseline: History::new(),
+    candidate: History::new(),
+    membership: History::new(),
+    frames: [],
+    targets: [],
+    old_owners: Map([]),
+    new_owners: Map([]),
+    units: 0,
+    count: 0,
+    first_over: None,
+  }
+}
+
+///|
+/// Append atomically and return the batch verdict evidence, e.g. stream.push("am", captures).
+/// Call snapshot() for the cumulative verdict.
+pub fn WindowStream::push(
+  self : WindowStream,
+  id : String,
+  captures : Array[(String, String)],
+) -> Report raise GateError {
+  let plan = self.plan
+  let index = self.frames.length()
+  if index >= 64 {
+    reject("windows", "supply at most 64 ordered windows")
+  }
+  if !valid_target_id(id) || self.ids.contains(id) {
+    reject(
+      "windows[\{index}]",
+      "expected a unique window ID of 1 to 128 code units without surrounding whitespace",
+    )
+  }
+  let path = "windows[" + Json(id).stringify() + "]"
+  if captures.is_empty() || captures.length() > 32 {
+    reject(path, "supply 1 to 32 named captures")
+  }
+  let names = captures.map(pair => pair.0)
+  names.sort()
+  if index > 0 && !plan.dynamic_targets && names != self.targets {
+    reject(path, "supply the same target IDs in every window")
+  }
+  let mut units = self.units
+  for capture in captures {
+    if capture.1.length() > 8388608 - units {
+      reject(path, "windows exceed 8388608 combined UTF-16 code units")
     }
-    ids.insert(id)
-    let path = "windows[" + Json(id).stringify() + "]"
-    if captures.is_empty() || captures.length() > 32 {
-      reject(path, "supply 1 to 32 named captures")
+    units += capture.1.length()
+  }
+  let active = plan.for_targets(names, path)
+  let report = evaluate_batch(active, captures) catch {
+    InvalidInput(location, message) =>
+      raise InvalidInput(path + "." + location, message)
+  }
+  let count = self.count + report.routes.length()
+  if count > FLEET_SERIES_LIMIT {
+    reject(path, "windows exceed 100000 combined input series")
+  }
+  // All fallible checks precede the first change to shared state.
+  self.ids.insert(id)
+  self.units = units
+  self.count = count
+  if index == 0 {
+    self.targets = names
+  }
+  let old : Set[String] = Set([])
+  let current : Set[String] = Set([])
+  if plan.dynamic_targets {
+    let previous = owner_index(report.routes, false)
+    let next = owner_index(report.routes, true)
+    report.data["target_membership"] = self.membership.step(
+      Set(names),
+      plan.summary_only,
+    )
+    report.data["baseline_handoffs"] = handoffs(
+      self.old_owners,
+      previous,
+      plan.summary_only,
+    )
+    report.data["candidate_handoffs"] = handoffs(
+      self.new_owners,
+      next,
+      plan.summary_only,
+    )
+    self.old_owners = previous
+    self.new_owners = next
+  }
+  for route in report.routes {
+    if route.baseline is Some(key) {
+      old.insert(key)
     }
-    let names = captures.map(pair => pair.0)
-    names.sort()
-    if index == 0 {
-      targets = names
-    } else if !plan.dynamic_targets && names != targets {
-      reject(path, "supply the same target IDs in every window")
-    }
-    for capture in captures {
-      if capture.1.length() > 8388608 - units {
-        reject(path, "windows exceed 8388608 combined UTF-16 code units")
-      }
-      units += capture.1.length()
-    }
-    let active = plan.for_targets(names, path)
-    let report = evaluate_batch(active, captures) catch {
-      InvalidInput(location, message) =>
-        raise InvalidInput(path + "." + location, message)
-    }
-    count += report.routes.length()
-    if count > FLEET_SERIES_LIMIT {
-      reject(path, "windows exceed 100000 combined input series")
-    }
-    let old : Set[String] = Set([])
-    let current : Set[String] = Set([])
-    if plan.dynamic_targets {
-      let previous = owner_index(report.routes, false)
-      let next = owner_index(report.routes, true)
-      report.data["target_membership"] = membership.step(
-        Set(names),
-        plan.summary_only,
-      )
-      report.data["baseline_handoffs"] = handoffs(
-        old_owners,
-        previous,
-        plan.summary_only,
-      )
-      report.data["candidate_handoffs"] = handoffs(
-        new_owners,
-        next,
-        plan.summary_only,
-      )
-      old_owners = previous
-      new_owners = next
-    }
-    for route in report.routes {
-      if route.baseline is Some(key) {
-        old.insert(key)
-      }
-      if route.candidate is Some(key) {
-        current.insert(key)
-      }
-    }
-    frames.push({
-      id,
-      report,
-      baseline: baseline.step(old, plan.summary_only),
-      candidate: candidate.step(current, plan.summary_only),
-    })
-    if report.verdict == Block {
-      blocked = true
-    }
-    if report.verdict == Inconclusive {
-      incomplete = true
-    }
-    if first_over is None &&
-      plan.max_window_series is Some(limit) &&
-      candidate.seen.length() > limit {
-      first_over = Some(id)
+    if route.candidate is Some(key) {
+      current.insert(key)
     }
   }
+  self.frames.push({
+    id,
+    report,
+    baseline: self.baseline.step(old, plan.summary_only),
+    candidate: self.candidate.step(current, plan.summary_only),
+  })
+  if self.first_over is None &&
+    plan.max_window_series is Some(limit) &&
+    self.candidate.seen.length() > limit {
+    self.first_over = Some(id)
+  }
+  report
+}
+
+///|
+/// Read the current history with stream.snapshot() without sealing the stream.
+pub fn WindowStream::snapshot(
+  self : WindowStream,
+) -> WindowReport raise GateError {
+  if self.frames.length() < 2 {
+    reject("windows", "supply at least two ordered windows")
+  }
+  let frames = self.frames.copy()
+  let plan = self.plan
+  let membership = self.membership
+  let first_over = self.first_over
+  let blocked = frames.any(f => f.report.verdict == Block)
+  let incomplete = frames.any(f => f.report.verdict == Inconclusive)
   let (verdict, status) = if blocked || first_over is Some(_) {
     (Block, "block")
   } else if incomplete {
@@ -271,8 +327,8 @@ pub fn evaluate_windows(
     "version": Json(1),
     "scope": Json("windows"),
     "verdict": Json(status),
-    "baseline": baseline.summary(),
-    "candidate": candidate.summary(),
+    "baseline": self.baseline.summary(),
+    "candidate": self.candidate.summary(),
   }
   if plan.max_window_series is Some(limit) {
     summary["max_window_series"] = Json(limit)

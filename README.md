@@ -127,6 +127,19 @@ Supply consecutive `WINDOW_ID TARGET_ID FILE` triples after `--windows` in eithe
 - The budget counts unique series in this capture. A collision remains a blocking finding even if it reduces that count. Reports retain the added and removed identities and both versions' collision evidence. Scrape scheduling, target discovery, Prometheus-generated series and live TSDB behavior are outside this model.
 - Limits are 2,097,152 UTF-16 code units and 20,000 series per capture, 131,072 code units per plan, 64 rules per version and 256 required names.
 
+## Process a window at a time
+
+The CLI reads one complete window before opening the next. In the library:
+
+```moonbit
+let stream = @moonmetricgate.WindowStream::new(plan)
+stream.push("am", [("orders", first)]) |> ignore
+stream.push("pm", [("orders", second)]) |> ignore
+let decision = stream.snapshot().verdict
+```
+
+Each push returns a batch report. Use the snapshot verdict for cumulative policy. A failed push consumes neither the ID nor the budget, so retry the corrected batch. Later pushes do not extend prior snapshots. The same history limits apply. This releases raw capture buffers between windows while retaining routes, reports and identity sets. Each individual file is still read in full.
+
 ## Compare changing target sets
 
 With the two exporter captures above, run `moon run cmd/check -- examples/rollout.json --windows before blue edge-a.om after green edge-b.om`. Both windows pass. Removing instance preserves three output identities across the rollout, but all three change owner from blue to green. The baseline has no such handoff.
