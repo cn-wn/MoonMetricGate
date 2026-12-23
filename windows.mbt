@@ -48,7 +48,7 @@ fn History::step(self : History, current : Set[String], compact : Bool) -> Json 
       if !compact {
         new_keys.push(key)
       }
-      self.seen.insert(key)
+      set_insert(self.seen, key)
     } else if self.previous is Some(prior) && !prior.contains(key) {
       returned_count += 1
       if !compact {
@@ -255,7 +255,7 @@ pub fn WindowStream::push(
     reject(path, "windows exceed 100000 combined input series")
   }
   // All fallible checks precede the first change to shared state.
-  self.ids.insert(id)
+  set_insert(self.ids, id)
   self.units = units
   self.count = count
   if index == 0 {
@@ -285,10 +285,10 @@ pub fn WindowStream::push(
   }
   for route in report.routes {
     if route.baseline is Some(key) {
-      old.insert(key)
+      set_insert(old, key)
     }
     if route.candidate is Some(key) {
-      current.insert(key)
+      set_insert(current, key)
     }
   }
   self.frames.push({

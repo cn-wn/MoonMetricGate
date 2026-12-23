@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Accept spaces and tabs before classic label sets and a single trailing label comma. OpenMetrics parsing stays unchanged.
+- Keep strict builds working across the Set insertion API rename in MoonBit 0.10.22 and 1.0 release candidates.
+
 - Add redacted CLI and library reports, incremental window snapshots, typed policy findings and a GitHub Actions gate with job summaries.
 - Replay classic Prometheus text, compare shared actions against promtool, test individual rule omissions and report target handoffs during rollouts.
 - Ship SHA-256 file checksums and runnable examples for all four exit codes in the CLI archive.

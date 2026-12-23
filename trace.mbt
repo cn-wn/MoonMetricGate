@@ -96,7 +96,7 @@ fn trace_step(index : Int32, rule : Rule, rows : Array[Transition]) -> Json {
         }
         match first.get(key) {
           None => first[key] = row.before
-          Some(prior) => if prior != row.before { merges.insert(key) }
+          Some(prior) => if prior != row.before { set_insert(merges, key) }
         }
       }
     }

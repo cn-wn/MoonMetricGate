@@ -56,12 +56,12 @@ fn Inventory::record(
   output : Series,
 ) -> Unit raise GateError {
   if self.budgeted.get(output.name) is Some(keys) {
-    keys.insert(key)
+    set_insert(keys, key)
   }
   if !self.enabled || self.seen.contains(key) {
     return
   }
-  self.seen.insert(key)
+  set_insert(self.seen, key)
   let labels = output.labels.filter(l => !l.value.is_empty())
   if labels.length() > self.remaining {
     reject(
@@ -115,7 +115,7 @@ fn measure_dimensions(rows : Array[Series]) -> Map[String, Impact] {
     }
     let mut prefix = 0
     for i, label in labels {
-      splits.insert((prefix, tails[i]))
+      set_insert(splits, (prefix, tails[i]))
       let dim = match dimensions.get(label.name) {
         Some(dim) => dim
         None => {
@@ -129,11 +129,11 @@ fn measure_dimensions(rows : Array[Series]) -> Map[String, Impact] {
         }
       }
       dim.present += 1
-      dim.values.insert(label.value)
-      dim.projections.insert((prefix, tails[i + 1]))
+      set_insert(dim.values, label.value)
+      set_insert(dim.projections, (prefix, tails[i + 1]))
       prefix = intern(prefix, label)
     }
-    splits.insert((prefix, 0))
+    set_insert(splits, (prefix, 0))
   }
   let result = Map([])
   for name, dim in dimensions {

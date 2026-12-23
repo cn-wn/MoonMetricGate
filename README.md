@@ -171,6 +171,8 @@ Set `"dynamic_targets":true` in either policy with window mode. Each nonempty wi
 
 ## Classic Prometheus text
 
+Spaces and tabs may separate a metric name from its label set. A single trailing comma after the last label is allowed. For example, `queue_depth {rack="r1",} 2` and `queue_depth{rack="r1"} 2` identify the same series. Including both in one scrape is a duplicate.
+
 Run `moon run cmd/check -- examples/classic.json examples/classic.prom` to see a collision on the counter after removing status (exit 1). Set `"capture_format":"prometheus-0.0.4"` in either policy for all inputs. The default stays `openmetrics-1.0`. There is no fallback for truncated OpenMetrics.
 
 This [classic text](https://prometheus.io/docs/instrumenting/exposition_formats/) profile replays wire identities, including untyped samples. It accepts LF or CRLF, ASCII names, comments, HELP and TYPE. Metadata does not affect identity. It checks directive structure but does not validate histogram completeness, HELP escaping or metric values against declared types. Supply a final newline. Timestamps, exemplars, reserved labels, duplicate identities and OpenMetrics EOF/UNIT directives are rejected.

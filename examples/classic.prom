@@ -1,4 +1,4 @@
 # HELP api_requests_total Requests by status
 # TYPE api_requests_total counter
-api_requests_total{status="200"} 8
-api_requests_total{status="503"} 1
+api_requests_total {status="200"} 8
+api_requests_total{status="503",} 1

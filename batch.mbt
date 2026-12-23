@@ -3,7 +3,7 @@ fn Replay::count(self : Replay) -> Int32 {
   let unique : Set[String] = Set([])
   for destination in self.destinations {
     if destination is Some(output) {
-      unique.insert(output)
+      set_insert(unique, output)
     }
   }
   unique.length()
@@ -24,7 +24,7 @@ fn FleetReplay::new() -> FleetReplay {
 fn FleetReplay::add_target(self : FleetReplay, replay : Replay) -> Unit {
   self.dropped += replay.dropped
   for name in replay.emitted {
-    self.emitted.insert(name)
+    set_insert(self.emitted, name)
   }
 }
 
@@ -89,7 +89,7 @@ fn evaluate_batch(
       reject("targets", "combined captures exceed 100000 series")
     }
     for series in input {
-      analysis.originals.insert(series.name)
+      set_insert(analysis.originals, series.name)
     }
     let attached = plan.target_labels.get(target).unwrap_or([])
     for label in attached {

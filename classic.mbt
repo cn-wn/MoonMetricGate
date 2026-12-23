@@ -11,6 +11,23 @@ fn read_format(fields : Map[String, Json]) -> String raise GateError {
 }
 
 ///|
+// Retry only classic samples. The outermost braces delimit the label set
+// on supported rows, so quoted commas and braces need no rewriting.
+fn classic_retry(row : StringView) -> String? {
+  guard row.find("{") is Some(left) else { return None }
+  guard row.rev_find("}") is Some(right) && right > left else { return None }
+  let name = row[:left].trim_end(chars=" \t")
+  let body = row[left + 1:right].trim_end(chars=" \t")
+  if body.has_suffix(",") {
+    let labels = body[:body.length() - 1]
+    guard labels.trim_end(chars=" \t").has_suffix("\"") else { return None }
+    return Some("\{name}{\{labels}\{row[right:]}")
+  }
+  guard name.length() < left else { return None }
+  Some("\{name}\{row[left:]}")
+}
+
+///|
 // Preserve wire sample names (especially counters). HELP and TYPE are
 // metadata, never instructions to rename a sample or infer its labels.
 fn classic_capture(text : String) -> Array[Series] raise GateError {
@@ -40,7 +57,7 @@ fn classic_capture(text : String) -> Array[Series] raise GateError {
         .collect()
       match words {
         ["HELP", name, ..] if valid_name(name.to_owned(), metric=true) &&
-          !help.contains(name.to_owned()) => help.insert(name.to_owned())
+          !help.contains(name.to_owned()) => set_insert(help, name.to_owned())
         [
           "TYPE",
           name,
@@ -56,7 +73,7 @@ fn classic_capture(text : String) -> Array[Series] raise GateError {
             names.contains(key) {
             reject(path, "expected one TYPE before samples for " + key)
           }
-          typed.insert(key)
+          set_insert(typed, key)
         }
         ["TYPE" | "HELP", ..] =>
           reject(path, "invalid or duplicate classic metadata")
@@ -73,15 +90,24 @@ fn classic_capture(text : String) -> Array[Series] raise GateError {
     }
     let sample = match @om.parse_sample_line(row, line~) {
       Ok(s) => s
-      Err(e) =>
-        raise InvalidInput(path + ":\{e.column}", "invalid classic sample")
+      Err(e) => {
+        let failure = InvalidInput(
+          path + ":\{e.column}",
+          "invalid classic sample",
+        )
+        guard classic_retry(row) is Some(retry) else { raise failure }
+        guard @om.parse_sample_line(retry[:], line~) is Ok(parsed) else {
+          raise failure
+        }
+        parsed
+      }
     }
     if !valid_name(sample.name, metric=true) ||
       sample.timestamp is Some(_) ||
       sample.exemplar is Some(_) {
       reject(path, "expected an ASCII sample without timestamp or exemplar")
     }
-    names.insert(sample.name)
+    set_insert(names, sample.name)
     let labels = sample.labels.copy()
     labels.sort_by((a, b) => a.name.compare(b.name))
     for i, label in labels {
@@ -95,7 +121,7 @@ fn classic_capture(text : String) -> Array[Series] raise GateError {
     if seen.contains(key) {
       reject(path, "duplicate input series identity")
     }
-    seen.insert(key)
+    set_insert(seen, key)
     rows.push({ name: sample.name, labels, })
   }
   if rows.is_empty() {

@@ -177,7 +177,7 @@ fn compile_matcher(
             if names.contains(name) {
               reject(location, "duplicate named capture: \{name}")
             }
-            names.insert(name)
+            set_insert(names, name)
             lowered.write_string("(?<" + name + ">")
             skip_to = offset + 2 + prefix_size + name.length()
           } else if rest.has_prefix("?:") {

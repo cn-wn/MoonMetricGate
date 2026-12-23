@@ -83,14 +83,14 @@ fn read_capture(
           names.contains(label.name) {
           reject(family.name, "expected unique ordinary ASCII capture labels")
         }
-        names.insert(label.name)
+        set_insert(names, label.name)
       }
       labels.sort_by((a, b) => a.name.compare(b.name))
       let key = series_key(sample.name, labels)
       if identity.contains(key) {
         reject(family.name, "duplicate input series identity")
       }
-      identity.insert(key)
+      set_insert(identity, key)
       series.push({ name: sample.name, labels, })
     }
   }
@@ -275,7 +275,7 @@ fn replay(
           stats.observe(output, destination)
         }
         destinations.push(Some(destination))
-        emitted.insert(output.name)
+        set_insert(emitted, output.name)
       }
     }
   }
@@ -354,7 +354,7 @@ pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
   let series = read_capture(capture, plan.capture_format)
   let analysis = Analysis::new(plan)
   for entry in series {
-    analysis.originals.insert(entry.name)
+    set_insert(analysis.originals, entry.name)
   }
   let before = Trace::start(plan.tracing, plan.baseline.rules)
   let after = Trace::start(plan.tracing, plan.candidate.rules)
