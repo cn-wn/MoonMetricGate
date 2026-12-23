@@ -21,10 +21,9 @@ fn read_labelmap(
 
 ///|
 fn check_destination(name : String, location : String) -> Unit raise GateError {
-  if !valid_name(name, metric=false) ||
-    (name.has_prefix("__") && name != "__name__") {
+  if !rule_label(name) {
     reject(
-      location, "expected an ordinary ASCII label name or __name__ after expansion",
+      location, "expected an ordinary ASCII label, __tmp scratch label or __name__ after expansion",
     )
   }
 }

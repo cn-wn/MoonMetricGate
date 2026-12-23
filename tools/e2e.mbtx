@@ -144,6 +144,15 @@ async fn main {
     "orders", capture,
   ], 1, "block")
   assert_eq(from_yaml.stringify(), rewritten.stringify())
+  let classes = check_cli(target, [
+    "--prometheus", "examples/prometheus/policy.json",
+    "examples/prometheus/baseline.yml", "examples/prometheus/temporary.yml",
+    "orders", capture,
+  ], 0, "pass")
+  guard classes is { "added":[String(a), String(b)],.. } &&
+    a.contains("2XX") && b.contains("5XX") && !classes.stringify().contains("__tmp") else {
+    fail("expected status classes without temporary labels")
+  }
   let limited = check_cli(target, [
     "--prometheus", "examples/prometheus/policy.json",
     "examples/prometheus/baseline.yml", "examples/prometheus/limited.yml",

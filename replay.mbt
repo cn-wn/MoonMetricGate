@@ -225,6 +225,18 @@ fn apply(
     guard next is Some(output) else { return None }
     current = output
   }
+  for label in current.labels {
+    if label.name.has_prefix("__tmp") {
+      reject(
+        pipeline.path,
+        "temporary label " +
+        label.name +
+        " remains on " +
+        current.name +
+        ", finish with labeldrop matching __tmp.* or copy the value to an ordinary label and remove the temporary label",
+      )
+    }
+  }
   Some(current)
 }
 

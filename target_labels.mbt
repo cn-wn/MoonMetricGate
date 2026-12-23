@@ -1,5 +1,6 @@
 ///|
 priv struct Pipeline {
+  path : String
   rules : Array[Rule]
   honor : Bool
   limits : Map[String, Int32]
@@ -17,6 +18,7 @@ fn read_pipeline(
     _ => raise InvalidInput("$." + key, "expected a boolean")
   }
   {
+    path: "$." + side,
     rules: read_rules(fields.get(side), "$." + side),
     honor,
     limits: json_scrape_limits(fields, side),

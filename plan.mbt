@@ -83,6 +83,12 @@ fn valid_name(name : String, metric~ : Bool) -> Bool {
 }
 
 ///|
+fn rule_label(name : String) -> Bool {
+  valid_name(name, metric=false) &&
+  (!name.has_prefix("__") || name.has_prefix("__tmp") || name == "__name__")
+}
+
+///|
 fn read_sources(
   fields : Map[String, Json],
   path : String,
@@ -92,12 +98,10 @@ fn read_sources(
     None => ()
     Some(Array(values)) if values.length() <= 16 =>
       for index, item in values {
-        guard item is String(name) &&
-          valid_name(name, metric=false) &&
-          (name == "__name__" || !name.has_prefix("__")) else {
+        guard item is String(name) && rule_label(name) else {
           raise InvalidInput(
             path + ".source_labels[\{index}]",
-            "expected an ordinary label or __name__",
+            "expected an ordinary label, __tmp scratch label or __name__",
           )
         }
         names.push(name)
@@ -180,11 +184,11 @@ fn read_rule(value : Json, path : String) -> Rule raise GateError {
         path,
       )
       guard fields.get("target_label") is Some(String(target)) &&
-        valid_name(target, metric=false) &&
-        !target.has_prefix("__") else {
+        rule_label(target) &&
+        target != "__name__" else {
         raise InvalidInput(
           path + ".target_label",
-          "expected an ordinary label for the shard number",
+          "expected an ordinary or __tmp label for the shard number",
         )
       }
       let location = path + ".modulus"
@@ -200,11 +204,10 @@ fn read_rule(value : Json, path : String) -> Rule raise GateError {
     Some(String("keepequal")) | Some(String("dropequal")) => {
       only_fields(fields, ["action", "source_labels", "target_label"], path)
       guard fields.get("target_label") is Some(String(target)) &&
-        valid_name(target, metric=false) &&
-        (target == "__name__" || !target.has_prefix("__")) else {
+        rule_label(target) else {
         raise InvalidInput(
           path + ".target_label",
-          "expected an ordinary label or __name__",
+          "expected an ordinary label, __tmp scratch label or __name__",
         )
       }
       EqualFilter(

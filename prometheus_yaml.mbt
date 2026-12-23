@@ -217,6 +217,8 @@ fn read_prometheus_pipeline(
         let parameters = fields.copy()
         if !parameters.contains("action") {
           parameters["action"] = Json("replace")
+        } else if parameters["action"] is String(action) {
+          parameters["action"] = Json(action.to_lower())
         }
         if parameters.get("action") is Some(String("hashmod")) &&
           parameters.get("modulus") is Some(String(number)) {
@@ -237,7 +239,7 @@ fn read_prometheus_pipeline(
         rule_path, "expected a sequence of at most 64 metric relabeling rules",
       )
   }
-  { rules, honor, limits, }
+  { rules, honor, limits, path: rule_path, }
 }
 
 ///|
