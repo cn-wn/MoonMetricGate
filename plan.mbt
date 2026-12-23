@@ -25,6 +25,7 @@ priv struct SourceLabels {
 ///|
 /// Baseline and candidate rules applied independently to the same capture.
 pub struct Plan {
+  priv summary_only : Bool
   priv cardinality : Bool
   priv max_window_series : Int32?
   priv metric_limits : Array[MetricLimit]
@@ -389,6 +390,7 @@ pub fn Plan::parse(text : String) -> Plan raise GateError {
     selectors: read_selectors(fields),
     target_labels: read_target_labels(fields),
     tracing: false,
+    summary_only: false,
     candidate: read_pipeline(fields, "candidate"),
     required,
     max_series,

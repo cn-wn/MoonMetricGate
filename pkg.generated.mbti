@@ -25,6 +25,7 @@ pub struct Plan {
 pub fn Plan::from_prometheus_yaml(String, String, String, job~ : String) -> Self raise GateError
 pub fn Plan::parse(String) -> Self raise GateError
 pub fn Plan::with_cardinality(Self) -> Self
+pub fn Plan::with_summary(Self) -> Self
 pub fn Plan::with_trace(Self) -> Self
 
 pub struct Report {

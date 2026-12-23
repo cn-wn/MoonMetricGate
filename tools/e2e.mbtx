@@ -50,6 +50,10 @@ async fn check_targets(backend : String) -> Unit {
     args.push(capture)
   }
   let report = check_cli(backend, args, 1, "block")
+  let compact = check_cli(backend, ["--summary"] + args, 1, "block")
+  guard compact is {"summary":{"candidate_collisions":Number(3,..),"mapping_changes":Number(6,..),..},..} else {
+    fail("summary must count all cross-target collisions and changes")
+  }
   let history = check_cli(backend, [
     "examples/windows.json", "--windows",
     "am", "orders", args[3], "pm", "orders", args[5], "night", "orders", args[3],

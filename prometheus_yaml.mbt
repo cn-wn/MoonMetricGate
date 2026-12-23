@@ -271,6 +271,7 @@ pub fn Plan::from_prometheus_yaml(
     selectors: read_selectors(fields),
     target_labels: read_target_labels(fields),
     tracing: false,
+    summary_only: false,
     candidate: read_prometheus_pipeline(candidate, "candidate", job),
     required,
     max_series,

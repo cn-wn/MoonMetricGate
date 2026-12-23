@@ -31,22 +31,32 @@ fn History::new() -> History {
 }
 
 ///|
-fn History::step(self : History, current : Set[String]) -> Json {
+fn History::step(self : History, current : Set[String], compact : Bool) -> Json {
   let new_keys = []
   let returned = []
   let gone = []
+  let mut first_count = 0
+  let mut returned_count = 0
   for key in current {
     if !self.seen.contains(key) {
-      new_keys.push(key)
+      first_count += 1
+      if !compact {
+        new_keys.push(key)
+      }
       self.seen.insert(key)
     } else if self.previous is Some(prior) && !prior.contains(key) {
-      returned.push(key)
+      returned_count += 1
+      if !compact {
+        returned.push(key)
+      }
     }
   }
   if self.previous is Some(prior) {
-    for key in prior {
-      if !current.contains(key) {
-        gone.push(key)
+    if !compact {
+      for key in prior {
+        if !current.contains(key) {
+          gone.push(key)
+        }
       }
     }
     self.growth = if current.length() > prior.length() {
@@ -57,7 +67,21 @@ fn History::step(self : History, current : Set[String]) -> Json {
   }
   self.longest = self.longest.max(self.growth)
   self.peak = self.peak.max(current.length())
+  // Intersection = current minus first sightings and returns.
+  let departed = self.previous.map(s => s.length()).unwrap_or(0) -
+    current.length() +
+    first_count +
+    returned_count
   self.previous = Some(current)
+  if compact {
+    return {
+      "first_seen_count": Json(first_count),
+      "returned_count": Json(returned_count),
+      "departed_count": Json(departed),
+      "unique_to_date": Json(self.seen.length()),
+      "growth_steps": Json(self.growth),
+    }
+  }
   new_keys.sort()
   returned.sort()
   gone.sort()
@@ -192,8 +216,8 @@ pub fn evaluate_windows(
     frames.push({
       id,
       report,
-      baseline: baseline.step(old),
-      candidate: candidate.step(current),
+      baseline: baseline.step(old, plan.summary_only),
+      candidate: candidate.step(current, plan.summary_only),
     })
     if report.verdict == Block {
       blocked = true

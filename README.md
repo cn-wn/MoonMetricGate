@@ -36,6 +36,16 @@ On PowerShell 7 these commands also produce a UTF-8 capture. The CLI writes a JS
 
 Import `cn-wn/moonmetricgate` in a MoonBit module. `Plan::parse(text)` validates the versioned JSON plan. `evaluate(plan, capture)` returns a `Report` with a typed `verdict` and `to_json()`. Invalid input raises `GateError` with a location and message. The root library supports Wasm, Wasm-GC, JavaScript and native. The file CLI targets Wasm and native.
 
+## Get counts for large captures
+
+Run `moon run cmd/check -- --summary examples/collision.json capture.om` to count one colliding output and two changed inputs. The command exits 1. Use this prefix with JSON or YAML, including batches and ordered windows. Choose one of `--summary`, `--trace` or `--lineage`.
+
+`evaluate(plan.with_summary(), capture)` uses a unique-owner index with a collision marker per output. It skips sorting output keys and building per-output evidence lists. The `summary` object counts added and removed identities, baseline and candidate collision groups, and changed routes. The top-level reassignment count, all policy checks and verdicts are retained. Window transitions use `first_seen_count`, `departed_count` and `returned_count`. The default mode still reports the identities and collision membership.
+
+This controls report detail. It retains input routes for `report.lineage()` and explicitly enabled analyses. Selector and scrape witnesses can still contain label values. It does not anonymize the report.
+
+To exercise the input boundary run `moon run tools/scale.mbtx -- native` or replace `native` with `wasm`. Five synthetic replicas each export 20,000 gauge series. Dropping the instance label creates 20,000 collision groups. A sixth capture with one extra series must fail validation. Gauges are validated in chunks of 64 after checking uniqueness across the full capture. Family metadata and EOF are checked together. Other metric types retain whole-family validation.
+
 ## Inspect individual sources and rules
 
 Use `moon run cmd/check -- --lineage examples/budget.json capture.om` to list every input, including the dropped queue gauge. Put `--lineage` before the JSON plan or `--prometheus`. Each row identifies the target (null for a single capture), input and both final series. A null output means dropped. Label values appear in full. Library callers can use `report.lineage()` or `report.with_lineage()` for the extended JSON.

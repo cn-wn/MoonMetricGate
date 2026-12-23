@@ -86,15 +86,45 @@ fn read_capture(text : String) -> Array[Series] raise GateError {
       series.push({ name: sample.name, labels, })
     }
   }
+  validate_checked_series(document)
+  if series.is_empty() {
+    reject("capture", "supply a non-empty OpenMetrics 1.0 capture")
+  }
+  series
+}
+
+///|
+fn validate_part(document : @om.Document) -> Unit raise GateError {
   for issue in @om.validate(document).issues {
     if issue.code != "missing_help" {
       reject(issue.family, "invalid OpenMetrics document: \{issue.code}")
     }
   }
-  if series.is_empty() {
-    reject("capture", "supply a non-empty OpenMetrics 1.0 capture")
+}
+
+///|
+// Call only after checking timestamps and canonical uniqueness across the
+// entire capture. An untimestamped gauge has exactly one sample per identity.
+// Retain all family headers together for suffix conflicts and EOF validation.
+fn validate_checked_series(document : @om.Document) -> Unit raise GateError {
+  let size = 64
+  let heads = document.families.map(family => {
+    if family.metric_type is Gauge && family.samples.length() > size {
+      { ..family, samples: family.samples[:size].to_owned(), }
+    } else {
+      family
+    }
+  })
+  validate_part({ ..document, families: heads, })
+  for family in document.families {
+    if family.metric_type is Gauge {
+      for start = size; start < family.samples.length(); start = start + size {
+        let end = (start + size).min(family.samples.length())
+        let samples = family.samples[start:end].to_owned()
+        validate_part({ ..document, families: [{ ..family, samples, }], })
+      }
+    }
   }
-  series
 }
 
 ///|

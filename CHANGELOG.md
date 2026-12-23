@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add summary reports for large captures and validate large gauge families in bounded chunks.
 - Replay ordered capture windows, identify new, departed and returning series, and report the first breach of a cumulative series budget.
 - Measure each label's contribution to series counts, enforce per-metric budgets and protect specific metric and label combinations.
 - Trace individual relabeling steps and compare collision membership between configurations.

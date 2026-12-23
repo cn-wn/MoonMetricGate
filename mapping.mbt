@@ -33,17 +33,11 @@ fn SeriesRoute::origin(self : SeriesRoute) -> Json {
 }
 
 ///|
-fn finish_report(
+fn detailed_counts(
   plan : Plan,
-  analysis : Analysis,
   data : Map[String, Json],
   routes : Array[SeriesRoute],
-  blocked : Bool,
-  insufficient : Bool,
-) -> Report {
-  if plan.cardinality {
-    data["cardinality"] = analysis.cardinality()
-  }
+) -> Counts {
   let owners = index_routes(routes)
   let outputs = owners.keys().collect()
   outputs.sort()
@@ -78,24 +72,68 @@ fn finish_report(
       })
     }
   }
-  let count = outputs.length() - removed.length()
-  let over_budget = count > plan.max_series
-  let over_added = check_added_budget(plan.max_added_series, added.length())
-  data["baseline_series"] = Json(outputs.length() - added.length())
-  data["candidate_series"] = Json(count)
+  let counts : Counts = {
+    baseline: outputs.length() - added.length(),
+    candidate: outputs.length() - removed.length(),
+    added: added.length(),
+    transferred: transfers.length(),
+    collisions: new_collisions.length(),
+  }
+  data["baseline_series"] = Json(counts.baseline)
+  data["candidate_series"] = Json(counts.candidate)
   data["added"] = Json(added)
   data["removed"] = Json(removed)
   data["baseline_collisions"] = Json(old_collisions)
   data["candidate_collisions"] = Json(new_collisions)
   data["collision_changes"] = Json(collisions)
-  data["max_series"] = Json(plan.max_series)
-  data["over_budget"] = Json(over_budget)
-  add_budget_fields(data, plan.max_added_series, added.length(), over_added)
+  counts.write_budgets(plan, data)
   let changes = routes.filter(r => r.baseline != r.candidate)
-  let over = transfers.length() > plan.max_reassigned_series
   data["mapping_changes"] = Json(changes)
   data["reassignments"] = Json(transfers)
-  data["reassigned_series"] = Json(transfers.length())
+  counts
+}
+
+///|
+fn Counts::write_budgets(
+  self : Counts,
+  plan : Plan,
+  data : Map[String, Json],
+) -> Unit {
+  data["max_series"] = Json(plan.max_series)
+  data["over_budget"] = Json(self.candidate > plan.max_series)
+  add_budget_fields(
+    data,
+    plan.max_added_series,
+    self.added,
+    check_added_budget(plan.max_added_series, self.added),
+  )
+}
+
+///|
+fn finish_report(
+  plan : Plan,
+  analysis : Analysis,
+  data : Map[String, Json],
+  routes : Array[SeriesRoute],
+  blocked : Bool,
+  insufficient : Bool,
+) -> Report {
+  if plan.cardinality {
+    data["cardinality"] = analysis.cardinality()
+  }
+  let counts = if plan.summary_only {
+    let values = summary_counts(data, routes)
+    data["baseline_series"] = Json(values.baseline)
+    data["candidate_series"] = Json(values.candidate)
+    values.write_budgets(plan, data)
+    values
+  } else {
+    detailed_counts(plan, data, routes)
+  }
+  let over_budget = counts.candidate > plan.max_series
+  let over_added = check_added_budget(plan.max_added_series, counts.added)
+  let over = counts.transferred > plan.max_reassigned_series
+  data["reassigned_series"] = Json(counts.transferred)
   data["max_reassigned_series"] = Json(plan.max_reassigned_series)
   data["over_reassignment_budget"] = Json(over)
   let (metric_block, metric_unseen) = analysis.metric_budgets(
@@ -109,7 +147,7 @@ fn finish_report(
     over ||
     over_budget ||
     over_added ||
-    !new_collisions.is_empty() {
+    counts.collisions > 0 {
     (Block, "block")
   } else if insufficient || metric_unseen || unseen {
     (Inconclusive, "inconclusive")

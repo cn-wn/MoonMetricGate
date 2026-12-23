@@ -1,0 +1,46 @@
+---
+import {
+  "moonbitlang/async/fs",
+  "moonbitlang/async/shell",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+---
+
+// Five synthetic replicas, each with the maximum 20,000 input series.
+async fn main {
+  guard @env.args() is [_, backend] && (backend == "native" || backend == "wasm") else {
+    fail("usage: moon run tools/scale.mbtx -- native|wasm")
+  }
+  let args = ["run", "--target", backend, "cmd/check", "--", "--summary",
+    "examples/targets.json", "--targets"]
+  @fs.mkdir("_build", recursive=true, allow_exist=true)
+  for replica in 0..<5 {
+    let output = StringBuilder()
+    output.write_string("# TYPE demo_http_requests_total gauge\n")
+    for i in 0..<20000 {
+      output.write_string("demo_http_requests_total{instance=\"\{replica}\",id=\"\{i}\"} 1\n")
+    }
+    output.write_string("# EOF\n")
+    let file = "_build/scale-\{backend}-\{replica}.om"
+    @fs.write_file(file, output.to_string())
+    args.push("replica-\{replica}")
+    args.push(file)
+  }
+  let run = @shell.Cmd("moon", args).output(timeout_ms=240000)
+  guard run.exit_code() == 1 else { fail(run.stderr()) }
+  guard @json.parse(run.stdout()) is {
+    "verdict":String("block"),
+    "input_series": Number(100000,..),
+    "baseline_series":Number(100000,..),
+    "candidate_series":Number(20000,..),
+    "summary":{"candidate_collisions":Number(20000,..),"mapping_changes":Number(100000,..),..},..
+  } else { fail("unexpected 100000-series result") }
+  let extra = "_build/scale-\{backend}-extra.om"
+  @fs.write_file(extra, "# TYPE extra gauge\nextra 1\n# EOF\n")
+  let overflow = @shell.Cmd("moon", args + ["extra", extra]).output(timeout_ms=240000)
+  guard overflow.exit_code() == 2 && overflow.stderr().contains("100000") else {
+    fail("expected a diagnostic at 100001 series: " + overflow.stderr())
+  }
+  println("\{backend}: 100000 inputs, 20000 collisions, \{run.stdout().length()} JSON code units. Rejected input 100001.")
+}

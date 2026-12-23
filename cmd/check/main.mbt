@@ -72,8 +72,15 @@ async fn run_captures(
   config : @gate.Plan,
   args : ArrayView[String],
   trace : Bool,
+  compact : Bool,
 ) -> Outcome {
-  let plan = if trace { config.with_trace() } else { config }
+  let plan = if trace {
+    config.with_trace()
+  } else if compact {
+    config.with_summary()
+  } else {
+    config
+  }
   match args {
     ["--windows", .. files] => read_windows(plan, files)
     ["--targets", .. files] => {
@@ -107,7 +114,7 @@ async fn run_captures(
 }
 
 ///|
-async fn run(args : Array[String], trace : Bool) -> Outcome {
+async fn run(args : Array[String], trace : Bool, compact : Bool) -> Outcome {
   match args {
     [
       _,
@@ -125,6 +132,7 @@ async fn run(args : Array[String], trace : Bool) -> Outcome {
         @gate.Plan::from_prometheus_yaml(policy, baseline, candidate, job~),
         captures,
         trace,
+        compact,
       )
     }
     [_, plan_path, .. captures] if plan_path != "--prometheus" =>
@@ -132,6 +140,7 @@ async fn run(args : Array[String], trace : Bool) -> Outcome {
         @gate.Plan::parse(read_text(plan_path, 393216)),
         captures,
         trace,
+        compact,
       )
     _ =>
       raise FileError(
@@ -155,6 +164,7 @@ async fn main {
         #|
         #|Prefix either mode with --lineage to include every source and both outputs.
         #|Use --trace instead to add every executed rule and intermediate identity.
+        #|Use --summary instead for counts without per-output change lists.
         #|Exit codes: 0 pass, 1 blocked, 2 invalid input, 3 insufficient evidence.
         #|
       ),
@@ -163,7 +173,16 @@ async fn main {
   }
   let trace = args is [_, "--trace", ..]
   let detailed = trace || args is [_, "--lineage", ..]
-  let result = run(if detailed { args[1:].to_owned() } else { args }, trace) catch {
+  let compact = args is [_, "--summary", ..]
+  let result = run(
+    if detailed || compact {
+      args[1:].to_owned()
+    } else {
+      args
+    },
+    trace,
+    compact,
+  ) catch {
     @gate.InvalidInput(location, message) | FileError(location, message) => {
       let data : Json = { "location": Json(location), "error": Json(message) }
       @stdio.stderr.write(data.stringify() + "\n")
