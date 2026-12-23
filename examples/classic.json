@@ -1,0 +1,5 @@
+{
+  "version": 1, "capture_format": "prometheus-0.0.4",
+  "baseline": [], "candidate": [{"action":"labeldrop","regex":"status"}],
+  "required_metrics": ["api_requests_total"], "max_series": 2
+}

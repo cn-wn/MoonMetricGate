@@ -39,9 +39,15 @@ fn series_key(name : String, labels : Array[@om.Label]) -> String {
 }
 
 ///|
-fn read_capture(text : String) -> Array[Series] raise GateError {
+fn read_capture(
+  text : String,
+  format : String,
+) -> Array[Series] raise GateError {
   if text.length() > 2097152 {
     reject("capture", "capture exceeds 2097152 UTF-16 code units")
+  }
+  if format == "prometheus-0.0.4" {
+    return classic_capture(text)
   }
   let document = match @om.parse(text) {
     Ok(value) => value
@@ -343,7 +349,7 @@ pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
       "$.target_series_limits", "use named captures to evaluate target-specific budgets",
     )
   }
-  let series = read_capture(capture)
+  let series = read_capture(capture, plan.capture_format)
   let analysis = Analysis::new(plan)
   for entry in series {
     analysis.originals.insert(entry.name)

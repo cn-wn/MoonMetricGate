@@ -80,7 +80,7 @@ fn evaluate_batch(
       reject("targets", "combined captures exceed 8388608 UTF-16 code units")
     }
     total_units += text.length()
-    let input = read_capture(text) catch {
+    let input = read_capture(text, plan.capture_format) catch {
       InvalidInput(location, message) =>
         raise InvalidInput(path + "." + location, message)
     }

@@ -113,6 +113,12 @@ Supply consecutive `WINDOW_ID TARGET_ID FILE` triples after `--windows` in eithe
 - The budget counts unique series in this capture. A collision remains a blocking finding even if it reduces that count. Reports retain the added and removed identities and both versions' collision evidence. Scrape scheduling, target discovery, Prometheus-generated series and live TSDB behavior are outside this model.
 - Limits are 2,097,152 UTF-16 code units and 20,000 series per capture, 131,072 code units per plan, 64 rules per version and 256 required names.
 
+## Classic Prometheus text
+
+Run `moon run cmd/check -- examples/classic.json examples/classic.prom` to see a collision on the counter after removing status (exit 1). Set `"capture_format":"prometheus-0.0.4"` in either policy for all inputs. The default stays `openmetrics-1.0`. There is no fallback for truncated OpenMetrics.
+
+This [classic text](https://prometheus.io/docs/instrumenting/exposition_formats/) profile replays wire identities, including untyped samples. It accepts LF or CRLF, ASCII names, comments, HELP and TYPE. Metadata does not affect identity. It checks directive structure but does not validate histogram completeness, HELP escaping or metric values against declared types. Supply a final newline. Timestamps, exemplars, reserved labels, duplicate identities and OpenMetrics EOF/UNIT directives are rejected.
+
 ## Scope and next steps
 
 ExporterContract checks declared exporter contracts and observed descriptors, including required labels and classic buckets. MoonMetricGate takes a common capture and applies two ordered relabeling pipelines to track the ingestion-side effects of configuration changes.
