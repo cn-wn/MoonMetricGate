@@ -22,13 +22,60 @@ async fn read_text(path : String, max_bytes : Int32) -> String {
 }
 
 ///|
+priv enum Outcome {
+  Single(@gate.Report)
+  History(@gate.WindowReport)
+}
+
+///|
+async fn read_windows(plan : @gate.Plan, files : ArrayView[String]) -> Outcome {
+  if files.length() < 6 ||
+    files.length() > 64 * 32 * 3 ||
+    files.length() % 3 != 0 {
+    raise FileError(
+      "--windows", "supply WINDOW_ID TARGET_ID CAPTURE.om triples for 2 to 64 windows",
+    )
+  }
+  let windows : Array[(String, Array[(String, String)])] = []
+  let mut total = 0
+  for i = 0; i < files.length(); i = i + 3 {
+    let id = files[i]
+    let target = files[i + 1]
+    let group = match windows.last() {
+      Some((previous, rows)) if id == previous => rows
+      _ => {
+        if windows.length() == 64 {
+          raise FileError("--windows", "at most 64 contiguous windows")
+        }
+        let rows = []
+        windows.push((id, rows))
+        rows
+      }
+    }
+    if group.length() == 32 {
+      raise FileError(id, "at most 32 targets per window")
+    }
+    let text = read_text(files[i + 2], 6291456)
+    total += text.length()
+    if total > 8388608 {
+      raise FileError(
+        "--windows", "combined captures exceed 8388608 UTF-16 code units",
+      )
+    }
+    group.push((target, text))
+  }
+  History(@gate.evaluate_windows(plan, windows))
+}
+
+///|
 async fn run_captures(
   config : @gate.Plan,
   args : ArrayView[String],
   trace : Bool,
-) -> @gate.Report {
+) -> Outcome {
   let plan = if trace { config.with_trace() } else { config }
   match args {
+    ["--windows", .. files] => read_windows(plan, files)
     ["--targets", .. files] => {
       if files.length() == 0 || files.length() > 64 || files.length() % 2 != 0 {
         raise FileError(
@@ -48,18 +95,19 @@ async fn run_captures(
         }
         captures.push((target, capture))
       }
-      @gate.evaluate_targets(plan, captures)
+      Single(@gate.evaluate_targets(plan, captures))
     }
-    [capture_path] => @gate.evaluate(plan, read_text(capture_path, 6291456))
+    [capture_path] =>
+      Single(@gate.evaluate(plan, read_text(capture_path, 6291456)))
     _ =>
       raise FileError(
-        "arguments", "expected CAPTURE.om or --targets ID CAPTURE.om [ID CAPTURE.om ...]",
+        "arguments", "expected CAPTURE.om, --targets ID FILE pairs or --windows WINDOW ID FILE triples",
       )
   }
 }
 
 ///|
-async fn run(args : Array[String], trace : Bool) -> @gate.Report {
+async fn run(args : Array[String], trace : Bool) -> Outcome {
   match args {
     [
       _,
@@ -102,6 +150,7 @@ async fn main {
         #|
         #|  moonmetricgate PLAN.json CAPTURE.om
         #|  moonmetricgate PLAN.json --targets ID CAPTURE.om [ID CAPTURE.om ...]
+        #|  moonmetricgate PLAN.json --windows WINDOW ID FILE WINDOW ID FILE [...]
         #|  moonmetricgate --prometheus POLICY.json BASELINE.yml CANDIDATE.yml JOB CAPTURES
         #|
         #|Prefix either mode with --lineage to include every source and both outputs.
@@ -125,10 +174,21 @@ async fn main {
       @env.exit(2)
     }
   }
-  let json = if detailed { result.with_lineage() } else { result.to_json() }
+  let (json, verdict) = match result {
+    Single(report) =>
+      (
+        if detailed {
+          report.with_lineage()
+        } else {
+          report.to_json()
+        },
+        report.verdict,
+      )
+    History(history) => (history.to_json(lineage=detailed), history.verdict)
+  }
   @stdio.stdout.write(json.stringify(indent=2) + "\n")
   @env.exit(
-    match result.verdict {
+    match verdict {
       Pass => 0
       Block => 1
       Inconclusive => 3

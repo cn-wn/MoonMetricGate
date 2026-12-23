@@ -11,7 +11,7 @@ Open a successful push run under [GitHub Actions](https://github.com/cn-wn/MoonM
 ./moonmetricgate demo.json demo.om
 ```
 
-On Windows use `./moonmetricgate.exe`. The demo drops the queue gauge and passes with two request series. For source builds and other demonstrations, use the commands below. See the [0.1.0 changelog](CHANGELOG.md) for the supported workflow and limits.
+On Windows use `./moonmetricgate.exe`. The demo drops the queue gauge and passes with two request series. For source builds and other demonstrations, use the commands below. The [changelog](CHANGELOG.md) distinguishes features on the current branch from the initial workflow.
 
 ## Run the demo
 
@@ -74,6 +74,22 @@ Inspect `collision_changes` alongside `baseline_collisions` and `candidate_colli
 | `changed` | Both arrivals and departures, even at equal counts |
 
 Any final candidate collision still blocks, including a reduced or unchanged one. A renamed collision appears as resolved at the old identity and new at the new identity.
+
+## Replay an ordered history
+
+```sh
+moon run examples/exporter -- edge-a > edge-a.om
+moon run examples/exporter -- edge-b > edge-b.om
+moon run cmd/check -- examples/windows.json --windows am orders edge-a.om pm orders edge-b.om night orders edge-a.om
+```
+
+Here `orders` is a stable logical target whose instance label changes. All three windows pass their individual budget of three. Keeping the instance label raises the cumulative candidate count to six, compared with three for the baseline. The command exits 1, identifies `pm` as the first breach of the four-series budget and reports three returning identities at night.
+
+Supply consecutive `WINDOW_ID TARGET_ID FILE` triples after `--windows` in either CLI mode. Each contiguous group is one window. Window IDs are opaque, unique and evaluated in input order. Use the same target IDs in every group. Library callers can use `evaluate_windows(plan, [("am", [("orders", first)]), ("pm", [("orders", second)])])`. Inspect `history.windows()` or `history.to_json(lineage=true)`.
+
+- Set `max_window_series` in either policy to limit the union of candidate outputs across all windows (0 to 100,000). This setting requires window mode. All regular checks run independently in each window. Any block wins, followed by insufficient evidence, then pass.
+- Each side reports its peak, cumulative unique identities, and longest run of strictly increasing counts measured in transitions. The first window starts with all identities newly seen. Later windows distinguish first appearances, returns after absence and departures since the preceding window. These are snapshot comparisons, not estimates of TSDB retention or elapsed time.
+- Use 2 to 64 windows with 1 to 32 targets each. The whole history accepts at most 8,388,608 capture UTF-16 code units and 100,000 input series. Individual capture and batch restrictions still apply. Invalid evidence aborts the history with a diagnostic.
 
 ## Input and interpretation
 
@@ -147,7 +163,7 @@ The optional JSON policy field `max_added_series` limits unique candidate output
 
 ## Set target-specific series budgets
 
-All series budgets must be exact nonnegative integers. For example, `30e-1` means three, while `2.999999999999999999` is invalid. Plans allow global budgets through 100,000 for named batches. Single-capture evaluation and each target limit allow up to 20,000. Larger global budgets require `--targets`.
+All series budgets must be exact nonnegative integers. For example, `30e-1` means three, while `2.999999999999999999` is invalid. Plans allow global budgets through 100,000 for named batches. Single-capture evaluation and each target limit allow up to 20,000. Larger global budgets require `--targets` or `--windows`.
 
 Set `target_series_limits` in the JSON policy to map capture IDs to limits. This works with named captures from either input format. The fleet budget still applies to the union of output identities. Each target budget checks the distinct candidate output identities within that target. A configured target missing from the capture batch makes the result inconclusive unless a confirmed violation already blocks it. The report records the limit, count and status for each configured target.
 
@@ -166,7 +182,7 @@ moon run cmd/check -- --prometheus examples/prometheus/policy.json examples/prom
 
 The command selects the `orders` job in both files and replays its ordered `metric_relabel_configs`. The candidate YAML uses a named capture to rewrite a label. It produces the same collision report as the JSON replacement demo. For a batch, replace `capture.om` with `--targets ID FILE [ID FILE ...]`. The policy JSON contains `version`, `required_metrics` and `max_series`.
 
-Library callers can use `Plan::from_prometheus_yaml(policy, baseline, candidate, job~)` and pass the plan to either evaluator. The importer reads one YAML document per file and selects one matching job under inline `scrape_configs`. A missing or null `metric_relabel_configs` is an empty rule sequence. An omitted rule action defaults to `replace`. Scalar text keeps its spelling, including unquoted numbers used as regexes. Supported rule fields and limits match JSON replay. The importer rejects duplicate mappings or jobs, recursive aliases and merge keys. Target relabeling and scrape jobs sourced through `scrape_config_files` are outside the import scope.
+Library callers can use `Plan::from_prometheus_yaml(policy, baseline, candidate, job~)` with `evaluate`, `evaluate_targets` or `evaluate_windows`. A cumulative budget requires `evaluate_windows`. The importer reads one YAML document per file and selects one matching job under inline `scrape_configs`. A missing or null `metric_relabel_configs` is an empty rule sequence. An omitted rule action defaults to `replace`. Scalar text keeps its spelling, including unquoted numbers used as regexes. Supported rule fields and limits match JSON replay. The importer rejects duplicate mappings or jobs, recursive aliases and merge keys. Target relabeling and scrape jobs sourced through `scrape_config_files` are outside the import scope.
 
 ## Predict failed scrapes
 

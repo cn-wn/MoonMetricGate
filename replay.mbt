@@ -278,6 +278,7 @@ fn add_budget_fields(
 ///|
 /// Replay both policies across one pre-relabel scrape and evaluate the candidate.
 pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
+  plan.require_single_window()
   plan.check_label_context([])
   if plan.selectors.any(s => s.target is Some(_)) {
     reject(

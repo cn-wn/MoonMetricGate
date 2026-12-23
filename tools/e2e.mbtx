@@ -50,6 +50,16 @@ async fn check_targets(backend : String) -> Unit {
     args.push(capture)
   }
   let report = check_cli(backend, args, 1, "block")
+  let history = check_cli(backend, [
+    "examples/windows.json", "--windows",
+    "am", "orders", args[3], "pm", "orders", args[5], "night", "orders", args[3],
+  ], 1, "block")
+  guard history is {
+    "first_over_budget": String("pm"),
+    "baseline":{"unique_series":Number(3,..),..},
+    "candidate":{"peak_series":Number(3,..),"unique_series":Number(6,..),..},
+    "windows":[_,_,{"candidate":{"returned":[_,_,_],..},..}],..
+  } else { fail("expected cumulative churn across the three windows") }
   guard report is { "collision_changes": [{ "status": String("new"), "joined": [_, _], .. }, { "status": String("new"), .. }, { "status": String("new"), .. }], .. } else {
     fail("removing instance should create three new cross-target collisions")
   }

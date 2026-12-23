@@ -11,6 +11,8 @@ pub fn evaluate(Plan, String) -> Report raise GateError
 
 pub fn evaluate_targets(Plan, Array[(String, String)]) -> Report raise GateError
 
+pub fn evaluate_windows(Plan, Array[(String, Array[(String, String)])]) -> WindowReport raise GateError
+
 // Errors
 pub suberror GateError {
   InvalidInput(String, String)
@@ -48,6 +50,13 @@ pub(all) enum Verdict {
   Block
   Inconclusive
 }
+
+pub struct WindowReport {
+  verdict : Verdict
+  // private fields
+}
+pub fn WindowReport::to_json(Self, lineage? : Bool) -> @json.Json
+pub fn WindowReport::windows(Self) -> Array[(String, Report)]
 
 // Type aliases
 

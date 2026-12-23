@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Replay ordered capture windows, identify new, departed and returning series, and report the first breach of a cumulative series budget.
+- Measure each label's contribution to series counts, enforce per-metric budgets and protect specific metric and label combinations.
+- Trace individual relabeling steps and compare collision membership between configurations.
+- Support `labelmap`, Unicode case conversion, dynamic replacement destinations, explicit target labels, `honor_labels` and per-target scrape limits.
+
 ## 0.1.0
 
 - Replay baseline and candidate metric relabeling against the same OpenMetrics 1.0 capture. Compare a single capture or up to 32 named scrape targets.
@@ -8,4 +15,4 @@
 - Check total, newly added and per-target series budgets. Report missing required metrics, insufficient evidence and collisions with their original identities.
 - Download native CLI archives from successful GitHub Actions push runs. Each archive includes a demo and is tested after extraction.
 
-The current replay scope is a bounded pre-relabel capture with the target labels already present. See the [README](README.md) for rule syntax, input limits and CLI exit codes.
+The initial workflow assumes a bounded pre-relabel capture with the target labels already present. See the [README](README.md) for current rule syntax, input limits and CLI exit codes.

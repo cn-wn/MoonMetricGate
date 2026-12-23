@@ -35,6 +35,15 @@ pub fn evaluate_targets(
   plan : Plan,
   captures : Array[(String, String)],
 ) -> Report raise GateError {
+  plan.require_single_window()
+  evaluate_batch(plan, captures)
+}
+
+///|
+fn evaluate_batch(
+  plan : Plan,
+  captures : Array[(String, String)],
+) -> Report raise GateError {
   if captures.is_empty() || captures.length() > 32 {
     reject("targets", "supply 1 to 32 target captures")
   }
