@@ -386,7 +386,7 @@ pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
   if !checks.is_empty() {
     data["scrape_checks"] = Json(checks)
   }
-  finish_report(
+  let report = finish_report(
     plan,
     analysis,
     data,
@@ -394,4 +394,5 @@ pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
     failed || !missing.is_empty(),
     !unobserved.is_empty(),
   )
+  explain(plan, report, capture.length(), trial => evaluate(trial, capture))
 }

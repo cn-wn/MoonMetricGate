@@ -50,6 +50,14 @@ This controls report detail. It retains input routes for `report.lineage()` and 
 
 To exercise the input boundary run `moon run tools/scale.mbtx -- native` or replace `native` with `wasm`. Five synthetic replicas each export 20,000 gauge series. Dropping the instance label creates 20,000 collision groups. A sixth capture with one extra series must fail validation. Gauges are validated in chunks of 64 after checking uniqueness across the full capture. Family metadata and EOF are checked together. Other metric types retain whole-family validation.
 
+## Test which rule changes a verdict
+
+Run `moon run cmd/check -- examples/explain.json capture.om` after the demo. Omitting candidate rule 0 restores the queue but leaves the collision. Omitting rule 1 preserves status and passes. The actual verdict remains blocked.
+
+Enable `explain_rules: true` in either JSON policy or call `plan.with_explanations()`. Each `without_candidate_rule` row removes one zero-based rule, replays the remaining chain and checks the same budgets. Compare changed routes, restored or lost inputs and collision counts. An invalid trial reports its diagnostic separately. A passing trial shows one possible change, without proving a unique cause or recommending removal.
+
+Trials run independently per window and do not recompute cumulative budgets. Per batch, candidate rule count times input count must fit 20,000 and rule count times capture UTF-16 length must fit 4,194,304. Turn explanations off for larger captures.
+
 ## Inspect individual sources and rules
 
 Use `moon run cmd/check -- --lineage examples/budget.json capture.om` to list every input, including the dropped queue gauge. Put `--lineage` before the JSON plan or `--prometheus`. Each row identifies the target (null for a single capture), input and both final series. A null output means dropped. Label values appear in full. Library callers can use `report.lineage()` or `report.with_lineage()` for the extended JSON.

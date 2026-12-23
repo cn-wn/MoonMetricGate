@@ -201,7 +201,7 @@ fn evaluate_batch(
       "candidate_honor_labels": Json(plan.candidate.honor),
     }
   }
-  finish_report(
+  let report = finish_report(
     plan,
     analysis,
     data,
@@ -209,4 +209,5 @@ fn evaluate_batch(
     blocked,
     !unobserved.is_empty() || missing_target,
   )
+  explain(plan, report, total_units, trial => evaluate_batch(trial, captures))
 }
