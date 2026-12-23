@@ -50,6 +50,15 @@ async fn check_targets(backend : String) -> Unit {
     args.push(capture)
   }
   let report = check_cli(backend, args, 1, "block")
+  let rollout = check_cli(backend, [
+    "examples/rollout.json","--windows","before","blue",args[3],"after","green",args[5],
+  ],0,"pass")
+  guard rollout is {"unique_targets":Number(2,..),"windows":[_,{"report":{
+    "baseline_handoffs":{"count":Number(0,..),..},"candidate_handoffs":{"count":Number(3,..),..},..},..}],..} else {
+    fail("expected three unique cross-target handoffs")
+  }
+  let classic = check_cli(backend,["examples/classic.json","examples/classic.prom"],1,"block")
+  guard classic is {"candidate_collisions":[_],..} else { fail("expected a classic counter collision") }
   let compact = check_cli(backend, ["--summary"] + args, 1, "block")
   guard compact is {"summary":{"candidate_collisions":Number(3,..),"mapping_changes":Number(6,..),..},..} else {
     fail("summary must count all cross-target collisions and changes")

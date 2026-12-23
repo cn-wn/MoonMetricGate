@@ -9,6 +9,11 @@ fn read_window_limit(fields : Map[String, Json]) -> Int32? raise GateError {
 
 ///|
 fn Plan::require_single_window(self : Plan) -> Unit raise GateError {
+  if self.dynamic_targets {
+    reject(
+      "$.dynamic_targets", "use evaluate_windows or --windows to compare target membership",
+    )
+  }
   if self.max_window_series is Some(_) {
     reject(
       "$.max_window_series", "use evaluate_windows or --windows for a cumulative series budget",
@@ -166,6 +171,9 @@ pub fn evaluate_windows(
   let mut blocked = false
   let mut incomplete = false
   let mut targets = []
+  let membership = History::new()
+  let mut old_owners = Map([])
+  let mut new_owners = Map([])
   let mut units = 0
   let mut count = 0
   let mut first_over : String? = None
@@ -186,7 +194,7 @@ pub fn evaluate_windows(
     names.sort()
     if index == 0 {
       targets = names
-    } else if names != targets {
+    } else if !plan.dynamic_targets && names != targets {
       reject(path, "supply the same target IDs in every window")
     }
     for capture in captures {
@@ -195,7 +203,8 @@ pub fn evaluate_windows(
       }
       units += capture.1.length()
     }
-    let report = evaluate_batch(plan, captures) catch {
+    let active = plan.for_targets(names, path)
+    let report = evaluate_batch(active, captures) catch {
       InvalidInput(location, message) =>
         raise InvalidInput(path + "." + location, message)
     }
@@ -205,6 +214,26 @@ pub fn evaluate_windows(
     }
     let old : Set[String] = Set([])
     let current : Set[String] = Set([])
+    if plan.dynamic_targets {
+      let previous = owner_index(report.routes, false)
+      let next = owner_index(report.routes, true)
+      report.data["target_membership"] = membership.step(
+        Set(names),
+        plan.summary_only,
+      )
+      report.data["baseline_handoffs"] = handoffs(
+        old_owners,
+        previous,
+        plan.summary_only,
+      )
+      report.data["candidate_handoffs"] = handoffs(
+        new_owners,
+        next,
+        plan.summary_only,
+      )
+      old_owners = previous
+      new_owners = next
+    }
     for route in report.routes {
       if route.baseline is Some(key) {
         old.insert(key)
@@ -248,6 +277,16 @@ pub fn evaluate_windows(
   if plan.max_window_series is Some(limit) {
     summary["max_window_series"] = Json(limit)
     summary["first_over_budget"] = optional_text(first_over)
+  }
+  if plan.dynamic_targets {
+    if !plan.target_labels.is_empty() &&
+      membership.seen.length() != plan.target_labels.length() {
+      reject(
+        "$.target_labels", "remove target labels for IDs absent from the entire history",
+      )
+    }
+    summary["unique_targets"] = Json(membership.seen.length())
+    summary["peak_targets"] = Json(membership.peak)
   }
   { verdict, frames, summary, }
 }

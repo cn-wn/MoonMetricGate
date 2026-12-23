@@ -107,7 +107,7 @@ moon run cmd/check -- examples/windows.json --windows am orders edge-a.om pm ord
 
 Here `orders` is a stable logical target whose instance label changes. All three windows pass their individual budget of three. Keeping the instance label raises the cumulative candidate count to six, compared with three for the baseline. The command exits 1, identifies `pm` as the first breach of the four-series budget and reports three returning identities at night.
 
-Supply consecutive `WINDOW_ID TARGET_ID FILE` triples after `--windows` in either CLI mode. Each contiguous group is one window. Window IDs are opaque, unique and evaluated in input order. Use the same target IDs in every group. Library callers can use `evaluate_windows(plan, [("am", [("orders", first)]), ("pm", [("orders", second)])])`. Inspect `history.windows()` or `history.to_json(lineage=true)`.
+Supply consecutive `WINDOW_ID TARGET_ID FILE` triples after `--windows` in either CLI mode. Each contiguous group is one window. Window IDs are opaque, unique and evaluated in input order. By default the same target IDs must appear in every group. Library callers can use `evaluate_windows(plan, [("am", [("orders", first)]), ("pm", [("orders", second)])])`. Inspect `history.windows()` or `history.to_json(lineage=true)`.
 
 - Set `max_window_series` in either policy to limit the union of candidate outputs across all windows (0 to 100,000). This setting requires window mode. All regular checks run independently in each window. Any block wins, followed by insufficient evidence, then pass.
 - Each side reports its peak, cumulative unique identities, and longest run of strictly increasing counts measured in transitions. The first window starts with all identities newly seen. Later windows distinguish first appearances, returns after absence and departures since the preceding window. These are snapshot comparisons, not estimates of TSDB retention or elapsed time.
@@ -115,11 +115,17 @@ Supply consecutive `WINDOW_ID TARGET_ID FILE` triples after `--windows` in eithe
 
 ## Input and interpretation
 
-- Supply one complete, nonempty OpenMetrics 1.0 scrape with `# EOF`, before metric relabeling. Include job and instance labels in that input if the deployment rules depend on them. The replay accepts ordinary ASCII label names and rejects explicit sample timestamps and exemplars.
+- Supply a complete pre-relabel scrape per target. The default is OpenMetrics 1.0 with `# EOF`. Classic text requires the explicit format option below. Include job and instance labels or attach them through the policy when relevant. Explicit sample timestamps and exemplars are rejected.
 - Plan version 1 accepts ordered `keep`, `drop`, `labeldrop` and `labelkeep`. Series filters concatenate up to 16 `source_labels` in order with `separator` (default `;`). Missing labels contribute empty values. Label filters match each name separately and must preserve `__name__`. The default regex is `(.*)`.
 - Series identity uses the sample name and all nonempty labels, regardless of label order. Reports contain label values as collision and change evidence. Use synthetic or approved captures when sharing reports.
 - The budget counts unique series in this capture. A collision remains a blocking finding even if it reduces that count. Reports retain the added and removed identities and both versions' collision evidence. Scrape scheduling, target discovery, Prometheus-generated series and live TSDB behavior are outside this model.
 - Limits are 2,097,152 UTF-16 code units and 20,000 series per capture, 131,072 code units per plan, 64 rules per version and 256 required names.
+
+## Compare changing target sets
+
+With the two exporter captures above, run `moon run cmd/check -- examples/rollout.json --windows before blue edge-a.om after green edge-b.om`. Both windows pass. Removing instance preserves three output identities across the rollout, but all three change owner from blue to green. The baseline has no such handoff.
+
+Set `"dynamic_targets":true` in either policy with window mode. Each nonempty window reports `target_membership` (first appearance, departure and return) and `baseline_handoffs` and `candidate_handoffs` for identities with one source in each adjacent window. Handoffs are informational. Concurrent collisions still block. Summary mode reports counts. A missing capture and an intentional departure look identical, so use complete snapshots. Target-specific budgets and selectors still require evidence in each window. If supplied, `target_labels` must cover exactly the union of IDs across the history (at most 32 configured IDs).
 
 ## Classic Prometheus text
 
