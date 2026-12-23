@@ -48,6 +48,12 @@ jobs:
       - run: moon test --target js --deny-warn
       - run: moon test --target native --deny-warn
       - run: moon run --deny-warn tools/e2e.mbtx -- wasm
+      - name: Exercise local composite action
+        if: runner.os == 'Linux'
+        uses: ./
+        with:
+          plan: examples/budget.json
+          capture: _build/moonmetricgate-e2e-wasm.om
       - run: moon run --deny-warn tools/e2e.mbtx -- native
       - name: Verify fleet size limits
         if: runner.os == 'Linux'

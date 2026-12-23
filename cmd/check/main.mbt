@@ -160,6 +160,7 @@ async fn main {
         #|Use --trace instead to add every executed rule and intermediate identity.
         #|Use --summary instead for counts without per-output change lists.
         #|Use --redact alone to emit aggregate counts and generic input errors.
+        #|Use --github for redacted output plus GitHub Actions step files.
         #|Exit codes: 0 pass, 1 blocked, 2 invalid input, 3 insufficient evidence.
         #|
       ),
@@ -168,7 +169,8 @@ async fn main {
   }
   let trace = args is [_, "--trace", ..]
   let detailed = trace || args is [_, "--lineage", ..]
-  let redact = args is [_, "--redact", ..]
+  let github = args is [_, "--github", ..]
+  let redact = github || args is [_, "--redact", ..]
   let compact = redact || args is [_, "--summary", ..]
   let result = run(
     if detailed || compact {
@@ -180,6 +182,9 @@ async fn main {
     compact,
   ) catch {
     _ if redact => {
+      if github {
+        github_result(None)
+      }
       @stdio.stderr.write(
         "{\"redacted\":true,\"error\":\"invalid input or I/O failure; inspect privately\"}\n",
       )
@@ -194,6 +199,9 @@ async fn main {
       @stdio.stderr.write("Input or output error: \{error}\n")
       @env.exit(2)
     }
+  }
+  if github {
+    github_result(Some(result))
   }
   let (json, verdict) = match result {
     Single(report) if redact => (report.redacted(), report.verdict)

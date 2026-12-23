@@ -1,0 +1,24 @@
+name: MoonMetricGate
+description: Replay a JSON relabel plan on a capture and post a redacted job summary
+inputs:
+  plan:
+    description: Workspace-relative path to a JSON plan
+    required: true
+  capture:
+    description: Workspace-relative path to one pre-relabel capture
+    required: true
+outputs:
+  verdict:
+    description: pass, block, inconclusive or invalid
+    value: ${{ steps.replay.outputs.verdict }}
+runs:
+  using: composite
+  steps:
+    - id: replay
+      shell: bash
+      env:
+        GATE_PLAN: ${{ inputs.plan }}
+        GATE_CAPTURE: ${{ inputs.capture }}
+      run: |
+        cd "$GITHUB_ACTION_PATH"
+        moon run --target wasm --deny-warn cmd/check -- --github "$GITHUB_WORKSPACE/$GATE_PLAN" "$GITHUB_WORKSPACE/$GATE_CAPTURE"

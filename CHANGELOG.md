@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add redacted CLI and library reports, incremental window snapshots, typed policy findings and a GitHub Actions gate with job summaries.
 - Replay classic Prometheus text, compare shared actions against promtool, test individual rule omissions and report target handoffs during rollouts.
 - Ship SHA-256 file checksums and runnable examples for all four exit codes in the CLI archive.
 - Replay explicit `__tmp` scratch-label workflows and accept mixed-case Prometheus YAML actions.

@@ -46,6 +46,23 @@ Read `report.counts.candidate`, `report.counts.collisions` and `report.findings(
 
 For histories, inspect `history.unique_series`, `history.peak_series` and `history.first_over_budget` for the candidate. A cumulative breach can block while every batch has empty findings. Always use the outer verdict for a release decision.
 
+## Gate a pull request in GitHub Actions
+
+The composite action in `action.yml` takes one JSON plan and one capture, both relative to the checked-out workspace. On a Linux runner with MoonBit on PATH, run `moon update` before the step below. This local example assumes this repository has been checked out and the demo capture generated. In another repository, replace `./` with `cn-wn/MoonMetricGate@<commit-sha>` at a revision containing the action and use your own files.
+
+```yaml
+- name: Compare ingestion
+  id: gate
+  uses: ./
+  with:
+    plan: examples/budget.json
+    capture: capture.om
+```
+
+The action appends a redacted Markdown table to the job summary and exposes `steps.gate.outputs.verdict`. Only `pass` succeeds. `block`, `invalid` and `inconclusive` fail the step. No PR comment or repository write permission is required. Use fixed trusted paths and pin the action in downstream workflows. Workflow inputs and shell logs are outside report redaction.
+
+For YAML jobs, fleets or windows, use the CLI prefix `--github` with the normal arguments in an Actions step. The CLI requires writable `GITHUB_OUTPUT` and `GITHUB_STEP_SUMMARY` files and returns exit 2 if publishing fails. Run `moon run tools/e2e.mbtx -- wasm` to exercise local runner files without GitHub credentials.
+
 ## Share an aggregate report
 
 Run `moon run cmd/check -- --redact examples/required-series.json capture.om` after the demo. The missing 5xx series still blocks. Only fixed status values and aggregate counts are emitted. For windows the array follows input order and the first cumulative breach is a zero-based index or null. The library equivalents are `report.redacted()` and `history.redacted()`.
