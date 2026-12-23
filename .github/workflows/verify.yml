@@ -14,10 +14,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
+          package-manager-cache: false
       - name: Install MoonBit on Unix
         if: runner.os != 'Windows'
         shell: bash
@@ -48,9 +49,15 @@ jobs:
       - run: moon test --target native --deny-warn
       - run: moon run --deny-warn tools/e2e.mbtx -- wasm
       - run: moon run --deny-warn tools/e2e.mbtx -- native
+      - name: Verify fleet size limits
+        if: runner.os == 'Linux'
+        run: moon run --deny-warn tools/scale.mbtx -- native
       - name: Build and test the native CLI archive
-        if: github.event_name != 'pull_request'
         run: moon run --deny-warn tools/package_cli.mbtx -- ${{ runner.os }} ${{ runner.arch }}
+      - name: Check extracted files with the platform checksum tool
+        if: runner.os == 'Linux'
+        working-directory: _build/package/unpacked-${{ runner.os }}-${{ runner.arch }}
+        run: sha256sum -c SHA256SUMS
       - uses: actions/upload-artifact@v7
         if: github.event_name != 'pull_request'
         with:

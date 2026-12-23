@@ -4,6 +4,7 @@ import {
   "moonbitlang/async/shell",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
+  "moonbitlang/x@0.5.6/crypto",
 }
 ---
 
@@ -29,6 +30,20 @@ async fn native_binary() -> String {
   fail("MoonBit did not report the native checker binary")
 }
 
+async fn checksums(dir : String, files : Array[String]) -> String {
+  let text = StringBuilder()
+  let hex = "0123456789abcdef"
+  for file in files {
+    for byte in @crypto.sha256(@fs.read_file(dir + "/" + file).binary()) {
+      let n = byte.to_int()
+      text.write_string(hex[n / 16:n / 16 + 1].to_owned())
+      text.write_string(hex[n % 16:n % 16 + 1].to_owned())
+    }
+    text.write_string("  " + file + "\n")
+  }
+  text.to_string()
+}
+
 async fn main {
   guard @env.args() is [_, os, arch] &&
     (os == "Linux" || os == "macOS" || os == "Windows") &&
@@ -52,6 +67,8 @@ async fn main {
     @fs.write_file(stage + "/" + file, @fs.read_file(file))
   }
   @fs.write_file(stage + "/demo.json", @fs.read_file("examples/budget.json"))
+  @fs.write_file(stage + "/collision.json", @fs.read_file("examples/collision.json"))
+  @fs.write_file(stage + "/unseen.json", @fs.read_file("examples/unseen.json"))
   let exporter = @shell.Cmd("moon", [
     "run", "--target", "native", "--deny-warn", "examples/exporter",
   ]).output(timeout_ms=120000)
@@ -59,9 +76,11 @@ async fn main {
     fail("example exporter failed: \{exporter.stderr()}")
   }
   @fs.write_file(stage + "/demo.om", exporter.stdout())
-  let packed = @shell.Cmd("tar", [
-    "-czf", archive, "-C", stage, command, "LICENSE", "UNICODE-LICENSE.txt", "README.md", "CHANGELOG.md", "demo.json", "demo.om",
-  ]).output(timeout_ms=60000)
+  let files = [command, "LICENSE", "UNICODE-LICENSE.txt", "README.md", "CHANGELOG.md",
+    "demo.json", "demo.om", "collision.json", "unseen.json"]
+  let manifest = checksums(stage, files)
+  @fs.write_file(stage + "/SHA256SUMS", manifest)
+  let packed = @shell.Cmd("tar", ["-czf", archive, "-C", stage, "SHA256SUMS"] + files).output(timeout_ms=60000)
   if packed.exit_code() != 0 {
     fail("archive creation failed: \{packed.stderr()}")
   }
@@ -72,7 +91,8 @@ async fn main {
     fail("archive extraction failed: \{extracted.stderr()}")
   }
   let executable = "./" + unpacked + "/" + command
-  assert_eq(@fs.read_file(unpacked + "/UNICODE-LICENSE.txt").binary(), @fs.read_file("UNICODE-LICENSE.txt").binary())
+  assert_eq(@fs.read_file(unpacked + "/SHA256SUMS").text(), manifest)
+  assert_eq(checksums(unpacked, files), manifest)
   let help = @shell.Cmd(executable, ["--help"]).output(timeout_ms=30000)
   if help.exit_code() != 0 || !help.stdout().contains("--prometheus") {
     fail("the packaged executable must print CLI help")
@@ -88,5 +108,23 @@ async fn main {
   } else {
     fail("packaged demo must pass with two retained series")
   }
+  let blocked = @shell.Cmd(executable, [
+    "--summary", unpacked + "/collision.json", unpacked + "/demo.om",
+  ]).output(timeout_ms=30000)
+  guard blocked.exit_code() == 1 && @json.parse(blocked.stdout()) is {
+    "verdict":String("block"), "summary":{"candidate_collisions":Number(1,..),..},..
+  } else { fail("packaged summary must block a collision") }
+  let invalid = @shell.Cmd(executable, [
+    unpacked + "/demo.json", unpacked + "/demo.json",
+  ]).output(timeout_ms=30000)
+  guard invalid.exit_code() == 2 && invalid.stdout().is_empty() &&
+    @json.parse(invalid.stderr()) is {"location":String(path),"error":String(_),..} &&
+    path.has_prefix("capture") else { fail("expected a capture diagnostic on stderr") }
+  let unseen = @shell.Cmd(executable, [
+    unpacked + "/unseen.json", unpacked + "/demo.om",
+  ]).output(timeout_ms=30000)
+  guard unseen.exit_code() == 3 && @json.parse(unseen.stdout()) is {
+    "verdict":String("inconclusive"),"unobserved_required":[String("demo_worker_failures_total")],..
+  } else { fail("missing evidence must return inconclusive") }
   println(archive)
 }

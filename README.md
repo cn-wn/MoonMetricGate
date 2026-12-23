@@ -11,6 +11,10 @@ Open a successful push run under [GitHub Actions](https://github.com/cn-wn/MoonM
 ./moonmetricgate demo.json demo.om
 ```
 
+Archives built from this revision include two more policies. Run `./moonmetricgate --summary collision.json demo.om` for a collision (exit 1), `./moonmetricgate demo.json demo.json` for invalid capture text (exit 2), and `./moonmetricgate unseen.json demo.om` for a metric missing from the evidence (exit 3). Only the invalid capture writes its diagnostic to stderr.
+
+From the extracted directory, verify the executable, documents and examples with `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS. On Windows compare `Get-FileHash .\moonmetricgate.exe -Algorithm SHA256` with its entry. The bundled checksums detect accidental changes. Verify the archive's provenance separately before executing it.
+
 On Windows use `./moonmetricgate.exe`. The demo drops the queue gauge and passes with two request series. For source builds and other demonstrations, use the commands below. The [changelog](CHANGELOG.md) distinguishes features on the current branch from the initial workflow.
 
 ## Run the demo
@@ -222,6 +226,8 @@ Each enabled side reports observed maxima, with an example output for each excee
 Behavior references include the upstream [scrape implementation](https://github.com/prometheus/prometheus/blob/main/scrape/scrape.go), [configuration defaults](https://github.com/prometheus/prometheus/blob/main/config/config.go) and [relabel actions](https://github.com/prometheus/prometheus/blob/main/model/relabel/relabel.go) (Apache-2.0).
 
 ## Sources and license
+
+The archive builder computes SHA-256 with [moonbitlang/x/crypto 0.5.6](https://mooncakes.io/docs/moonbitlang/x/crypto) (Apache-2.0).
 
 The generated case tables use fields 12 and 13 of [UnicodeData 16.0.0](https://www.unicode.org/Public/16.0.0/ucd/UnicodeData.txt) under the [Unicode License v3](UNICODE-LICENSE.txt). Save that file as `_build/UnicodeData.txt` (SHA-256 `ff58e5823bd095166564a006e47d111130813dcf8bf234ef79fa51a870edb48f`) and run `moon run tools/generate_case.mbtx` followed by `moon fmt` to regenerate `case_data.mbt`. Results can differ from Go versions using another Unicode release.
 

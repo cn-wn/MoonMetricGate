@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Ship SHA-256 file checksums and runnable examples for all four exit codes in the CLI archive.
 - Replay explicit `__tmp` scratch-label workflows and accept mixed-case Prometheus YAML actions.
 - Add summary reports for large captures and validate large gauge families in bounded chunks.
 - Replay ordered capture windows, identify new, departed and returning series, and report the first breach of a cumulative series budget.
