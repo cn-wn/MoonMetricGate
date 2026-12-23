@@ -34,6 +34,7 @@ pub struct Report {
   // private fields
 }
 pub fn Report::lineage(Self) -> Array[SeriesRoute]
+pub fn Report::redacted(Self) -> @json.Json
 pub fn Report::to_json(Self) -> @json.Json
 pub fn Report::with_lineage(Self) -> @json.Json
 
@@ -57,6 +58,7 @@ pub struct WindowReport {
   verdict : Verdict
   // private fields
 }
+pub fn WindowReport::redacted(Self) -> @json.Json
 pub fn WindowReport::to_json(Self, lineage? : Bool) -> @json.Json
 pub fn WindowReport::windows(Self) -> Array[(String, Report)]
 

@@ -99,6 +99,11 @@ async fn main {
   let capture = "_build/moonmetricgate-e2e-" + target + ".om"
   @fs.write_file(capture, exporter.stdout())
   let budget = check_demo(target, "examples/budget.json", capture, 0, "pass")
+  let clean = check_cli(target, ["--redact","examples/required-series.json",capture],1,"block")
+  guard clean is {"redacted":True,..} && !clean.stringify().contains("orders") else {fail("unexpected witness in redacted output")}
+  let invalid = @shell.Cmd("moon",["run","--target",target,"cmd/check","--","--redact","examples/budget.json","_build/secret-missing.om"]).output(timeout_ms=120000)
+  guard invalid.exit_code() == 2 && invalid.stdout().is_empty() &&
+    invalid.stderr().contains("redacted") && !invalid.stderr().contains("secret-missing") else {fail("unexpected private diagnostic")}
   let metric = check_demo(target, "examples/metric-budget.json", capture, 1, "block")
   guard metric is {"over_budget":False,"metric_budgets":[{"over_budget":True,"over_added_budget":True,..}],..} else {
     fail("request series should exceed both metric limits")

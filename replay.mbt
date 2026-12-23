@@ -23,6 +23,7 @@ pub(all) enum Verdict {
 ///|
 pub struct Report {
   verdict : Verdict
+  priv counts : Counts
   priv data : Map[String, Json]
   priv routes : Array[SeriesRoute]
 }

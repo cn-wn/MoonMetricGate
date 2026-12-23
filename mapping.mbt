@@ -155,5 +155,5 @@ fn finish_report(
     (Pass, "pass")
   }
   data["verdict"] = Json(status)
-  { verdict, data, routes, }
+  { verdict, data, routes, counts, }
 }

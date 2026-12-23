@@ -40,6 +40,12 @@ On PowerShell 7 these commands also produce a UTF-8 capture. The CLI writes a JS
 
 Import `cn-wn/moonmetricgate` in a MoonBit module. `Plan::parse(text)` validates the versioned JSON plan. `evaluate(plan, capture)` returns a `Report` with a typed `verdict` and `to_json()`. Invalid input raises `GateError` with a location and message. The root library supports Wasm, Wasm-GC, JavaScript and native. The file CLI targets Wasm and native.
 
+## Share an aggregate report
+
+Run `moon run cmd/check -- --redact examples/required-series.json capture.om` after the demo. The missing 5xx series still blocks. Only fixed status values and aggregate counts are emitted. For windows the array follows input order and the first cumulative breach is a zero-based index or null. The library equivalents are `report.redacted()` and `history.redacted()`.
+
+Use `--redact` as the sole output flag. Invalid inputs return a generic stderr diagnostic with exit 2. Detailed reports, traces and ordinary summaries may contain label values. Redaction does not hide counts, shell arguments or surrounding build logs.
+
 ## Get counts for large captures
 
 Run `moon run cmd/check -- --summary examples/collision.json capture.om` to count one colliding output and two changed inputs. The command exits 1. Use this prefix with JSON or YAML, including batches and ordered windows. Choose one of `--summary`, `--trace` or `--lineage`.

@@ -165,6 +165,7 @@ async fn main {
         #|Prefix either mode with --lineage to include every source and both outputs.
         #|Use --trace instead to add every executed rule and intermediate identity.
         #|Use --summary instead for counts without per-output change lists.
+        #|Use --redact alone to emit aggregate counts and generic input errors.
         #|Exit codes: 0 pass, 1 blocked, 2 invalid input, 3 insufficient evidence.
         #|
       ),
@@ -173,7 +174,8 @@ async fn main {
   }
   let trace = args is [_, "--trace", ..]
   let detailed = trace || args is [_, "--lineage", ..]
-  let compact = args is [_, "--summary", ..]
+  let redact = args is [_, "--redact", ..]
+  let compact = redact || args is [_, "--summary", ..]
   let result = run(
     if detailed || compact {
       args[1:].to_owned()
@@ -183,6 +185,12 @@ async fn main {
     trace,
     compact,
   ) catch {
+    _ if redact => {
+      @stdio.stderr.write(
+        "{\"redacted\":true,\"error\":\"invalid input or I/O failure; inspect privately\"}\n",
+      )
+      @env.exit(2)
+    }
     @gate.InvalidInput(location, message) | FileError(location, message) => {
       let data : Json = { "location": Json(location), "error": Json(message) }
       @stdio.stderr.write(data.stringify() + "\n")
@@ -194,6 +202,8 @@ async fn main {
     }
   }
   let (json, verdict) = match result {
+    Single(report) if redact => (report.redacted(), report.verdict)
+    History(history) if redact => (history.redacted(), history.verdict)
     Single(report) =>
       (
         if detailed {
