@@ -23,7 +23,8 @@ pub(all) enum Verdict {
 ///|
 pub struct Report {
   verdict : Verdict
-  priv counts : Counts
+  counts : Counts
+  priv issues : Array[Finding]
   priv data : Map[String, Json]
   priv routes : Array[SeriesRoute]
 }
@@ -392,8 +393,7 @@ pub fn evaluate(plan : Plan, capture : String) -> Report raise GateError {
     analysis,
     data,
     routes,
-    failed || !missing.is_empty(),
-    !unobserved.is_empty(),
+    initial_findings(failed, missing, unobserved),
   )
   explain(plan, report, capture.length(), trial => evaluate(trial, capture))
 }

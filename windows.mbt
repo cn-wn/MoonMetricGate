@@ -120,6 +120,9 @@ priv struct Frame {
 /// Independent per-window reports and an aggregate verdict.
 pub struct WindowReport {
   verdict : Verdict
+  first_over_budget : String?
+  unique_series : Int32
+  peak_series : Int32
   priv frames : Array[Frame]
   priv summary : Map[String, Json]
 }
@@ -344,5 +347,12 @@ pub fn WindowStream::snapshot(
     summary["unique_targets"] = Json(membership.seen.length())
     summary["peak_targets"] = Json(membership.peak)
   }
-  { verdict, frames, summary, }
+  {
+    verdict,
+    frames,
+    summary,
+    first_over_budget: first_over,
+    unique_series: self.candidate.seen.length(),
+    peak_series: self.candidate.peak,
+  }
 }

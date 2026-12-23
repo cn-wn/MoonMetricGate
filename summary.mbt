@@ -7,7 +7,9 @@ pub fn Plan::with_summary(self : Plan) -> Plan {
 }
 
 ///|
-priv struct Counts {
+/// Unique output counts, including the number of colliding candidate groups.
+#derive(Eq, Debug)
+pub struct Counts {
   baseline : Int32
   candidate : Int32
   added : Int32

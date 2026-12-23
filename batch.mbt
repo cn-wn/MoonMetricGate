@@ -177,7 +177,13 @@ fn evaluate_batch(
       "status": Json(status),
     })
   }
-  let blocked = failed || !missing.is_empty() || over_target_budget
+  let issues = initial_findings(failed, missing, unobserved)
+  if over_target_budget {
+    issues.push(TargetBudget)
+  }
+  if missing_target {
+    issues.push(UnobservedTarget)
+  }
   let data : Map[String, Json] = {
     "version": Json(1),
     "scope": Json("targets"),
@@ -201,13 +207,6 @@ fn evaluate_batch(
       "candidate_honor_labels": Json(plan.candidate.honor),
     }
   }
-  let report = finish_report(
-    plan,
-    analysis,
-    data,
-    routes,
-    blocked,
-    !unobserved.is_empty() || missing_target,
-  )
+  let report = finish_report(plan, analysis, data, routes, issues)
   explain(plan, report, total_units, trial => evaluate_batch(trial, captures))
 }

@@ -115,8 +115,7 @@ fn finish_report(
   analysis : Analysis,
   data : Map[String, Json],
   routes : Array[SeriesRoute],
-  blocked : Bool,
-  insufficient : Bool,
+  issues : Array[Finding],
 ) -> Report {
   if plan.cardinality {
     data["cardinality"] = analysis.cardinality()
@@ -141,19 +140,37 @@ fn finish_report(
     data,
   )
   let (lost, unseen) = analysis.check_selectors(data)
-  let (verdict, status) = if blocked ||
-    lost ||
-    metric_block ||
-    over ||
-    over_budget ||
-    over_added ||
-    counts.collisions > 0 {
-    (Block, "block")
-  } else if insufficient || metric_unseen || unseen {
-    (Inconclusive, "inconclusive")
-  } else {
-    (Pass, "pass")
+  if lost {
+    issues.push(MissingSelector)
   }
-  data["verdict"] = Json(status)
-  { verdict, data, routes, counts, }
+  if unseen {
+    issues.push(UnobservedSelector)
+  }
+  if metric_block {
+    issues.push(MetricBudget)
+  }
+  if metric_unseen {
+    issues.push(UnobservedMetricBudget)
+  }
+  if over {
+    issues.push(ReassignmentBudget)
+  }
+  if over_budget {
+    issues.push(SeriesBudget)
+  }
+  if over_added {
+    issues.push(AdditionBudget)
+  }
+  if counts.collisions > 0 {
+    issues.push(Collision)
+  }
+  let verdict = if issues.any(f => f.blocks()) {
+    Block
+  } else if issues.is_empty() {
+    Pass
+  } else {
+    Inconclusive
+  }
+  data["verdict"] = Json(verdict.status())
+  { verdict, data, routes, counts, issues, }
 }

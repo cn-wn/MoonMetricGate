@@ -33,7 +33,7 @@ pub fn WindowReport::redacted(self : WindowReport) -> Json {
   let mut first : Json = Json::null()
   for i, frame in self.frames {
     rows.push(frame.report.redacted())
-    if self.summary.get("first_over_budget") == Some(Json(frame.id)) {
+    if self.first_over_budget == Some(frame.id) {
       first = Json(i)
     }
   }

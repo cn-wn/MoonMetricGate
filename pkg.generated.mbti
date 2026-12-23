@@ -19,6 +19,33 @@ pub suberror GateError {
 }
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub struct Counts {
+  baseline : Int32
+  candidate : Int32
+  added : Int32
+  transferred : Int32
+  collisions : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Finding {
+  ScrapeFailure
+  MissingMetric
+  UnobservedMetric
+  TargetBudget
+  UnobservedTarget
+  MissingSelector
+  UnobservedSelector
+  MetricBudget
+  UnobservedMetricBudget
+  ReassignmentBudget
+  SeriesBudget
+  AdditionBudget
+  Collision
+}
+pub fn Finding::blocks(Self) -> Bool
+
 pub struct Plan {
   // private fields
 }
@@ -31,8 +58,10 @@ pub fn Plan::with_trace(Self) -> Self
 
 pub struct Report {
   verdict : Verdict
+  counts : Counts
   // private fields
 }
+pub fn Report::findings(Self) -> Array[Finding]
 pub fn Report::lineage(Self) -> Array[SeriesRoute]
 pub fn Report::redacted(Self) -> @json.Json
 pub fn Report::to_json(Self) -> @json.Json
@@ -56,6 +85,9 @@ pub(all) enum Verdict {
 
 pub struct WindowReport {
   verdict : Verdict
+  first_over_budget : String?
+  unique_series : Int32
+  peak_series : Int32
   // private fields
 }
 pub fn WindowReport::redacted(Self) -> @json.Json
