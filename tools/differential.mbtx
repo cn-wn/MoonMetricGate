@@ -1,0 +1,87 @@
+---
+import {
+  "moonbitlang/async/fs",
+  "moonbitlang/async/shell",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "JYPeng487/moonopenmetrics@0.1.1" @om,
+}
+---
+
+// Compare stable ordinary labels, never service-discovery defaults.
+fn identity(labels : Map[String, Json]) -> String? {
+  if labels.is_empty() { return None }
+  let keys = labels.keys().collect()
+  keys.sort()
+  let fields = []
+  for key in keys {
+    if !key.has_prefix("__") && key != "job" && key != "instance" {
+      fields.push(key + "=" + labels[key].stringify())
+    }
+  }
+  Some("probe{" + fields.join(",") + "}")
+}
+
+async fn main {
+  guard @env.args() is [_, tool] else { fail("supply the path to promtool") }
+  @fs.mkdir("_build", recursive=true, allow_exist=true)
+  let cases = ["east-01", "WEST-22", "invalid", "north-99", "skip-10"]
+  let header = StringBuilder()
+  let capture = StringBuilder()
+  header.write_string("scrape_configs:\n  - job_name: audit\n    static_configs:\n")
+  capture.write_string("# TYPE probe gauge\n")
+  for i, value in cases {
+    header.write_string("      - targets: ['127.0.0.1:91\{i}0']\n        labels: {zone: '\{value}'}\n")
+    capture.write_string("probe{zone=\"\{value}\"} 1\n")
+  }
+  capture.write_string("# EOF\n")
+  let rules =
+    #|      - {action: lowercase, source_labels: [zone], target_label: region}
+    #|      - {action: keep, source_labels: [region], regex: '[a-z]+-[0-9]{2}'}
+    #|      - {action: drop, source_labels: [region], regex: 'skip-.*'}
+    #|      - {action: replace, source_labels: [region], target_label: site, regex: '([a-z]+)-([0-9]+)', replacement: '$1'}
+    #|      - {action: uppercase, source_labels: [site], target_label: code}
+    #|      - {action: labelmap, regex: '(code)', replacement: 'old_$1'}
+    #|      - {action: keepequal, source_labels: [code], target_label: old_code}
+    #|      - {action: hashmod, source_labels: [site, zone], modulus: 37, target_label: shard}
+    #|      - {action: labeldrop, regex: 'old_.*'}
+  let base = header.to_string()
+  let prefix = "_build/differential-"
+  @fs.write_file(prefix + "sd.yml", base + "    relabel_configs:\n" + rules + "\n")
+  @fs.write_file(prefix + "before.yml", base)
+  @fs.write_file(prefix + "after.yml", base + "    metric_relabel_configs:\n" + rules + "\n")
+  @fs.write_file(prefix + "input.om", capture.to_string())
+  @fs.write_file(prefix + "policy.json", "{\"version\":1,\"max_series\":5,\"required_metrics\":[]}")
+  let upstream = @shell.Cmd(tool, ["check","service-discovery","--timeout=2s",prefix + "sd.yml","audit"]).output(timeout_ms=30000)
+  guard upstream.exit_code() == 0 && @json.parse(upstream.stdout()) is Array(rows) else { fail(upstream.stderr()) }
+  let expected : Map[String,String?] = Map([])
+  for row in rows {
+    guard row is {"discoveredLabels":{"zone":String(zone),..},"labels":Object(labels),..} else { fail(row.stringify()) }
+    expected["probe{zone=\"\{zone}\"}"] = identity(labels)
+  }
+  let replay = @shell.Cmd("moon", ["run","--target","wasm","cmd/check","--","--lineage","--prometheus",
+    prefix+"policy.json",prefix+"before.yml",prefix+"after.yml","audit",prefix+"input.om"]).output(timeout_ms=120000)
+  guard replay.exit_code() == 0 && @json.parse(replay.stdout()) is {"lineage":Array(routes),..} else {fail(replay.stderr()+replay.stdout())}
+  assert_eq(expected.length(),cases.length())
+  assert_eq(routes.length(),cases.length())
+  for route in routes {
+    guard route is {"input":String(key),"candidate":actual,..} && expected.get(key) is Some(value) else {fail(route.stringify())}
+    let canonical = match actual {
+      Null => None
+      String(wire) => {
+        guard @om.parse_sample_line(wire + " 1") is Ok(sample) && sample.name == "probe" else { fail(wire) }
+        let labels = Map([])
+        for label in sample.labels {
+          guard !label.name.has_prefix("__") && label.name != "job" && label.name != "instance" else { fail(wire) }
+          labels[label.name] = Json(label.value)
+        }
+        identity(labels)
+      }
+      _ => fail(route.stringify())
+    }
+    assert_eq(canonical,value,msg=key)
+    expected.remove(key)
+  }
+  assert_eq(expected.length(),0)
+  println("Matched all five routes across nine shared relabel actions.")
+}

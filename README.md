@@ -119,6 +119,12 @@ Run `moon run cmd/check -- examples/classic.json examples/classic.prom` to see a
 
 This [classic text](https://prometheus.io/docs/instrumenting/exposition_formats/) profile replays wire identities, including untyped samples. It accepts LF or CRLF, ASCII names, comments, HELP and TYPE. Metadata does not affect identity. It checks directive structure but does not validate histogram completeness, HELP escaping or metric values against declared types. Supply a final newline. Timestamps, exemplars, reserved labels, duplicate identities and OpenMetrics EOF/UNIT directives are rejected.
 
+## Compare with promtool
+
+On Linux, extract `promtool` from the official [Prometheus 3.17.0 release](https://github.com/prometheus/prometheus/releases/tag/v3.17.0) (Apache-2.0) under `_build/`, then run `moon run --deny-warn tools/differential.mbtx -- ./_build/promtool`. The Linux amd64 archive used here has SHA-256 `9a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427`. No server is needed.
+
+The script generates five static targets and five matching samples. It compares ordinary labels and drop decisions across nine actions using [promtool check service-discovery](https://prometheus.io/docs/prometheus/latest/command-line/promtool/#promtool-check-service-discovery) and the Wasm CLI. These cases avoid discovery defaults, internal labels and metric names. This checks shared relabel behavior only, excluding actual scraping, storage and metadata handling. A mismatch fails the run and identifies the input.
+
 ## Scope and next steps
 
 ExporterContract checks declared exporter contracts and observed descriptors, including required labels and classic buckets. MoonMetricGate takes a common capture and applies two ordered relabeling pipelines to track the ingestion-side effects of configuration changes.
